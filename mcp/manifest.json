@@ -1,0 +1,48 @@
+{
+  "manifest_version": "0.3",
+  "name": "markdown-editor",
+  "display_name": "Markdown editor",
+  "version": "0.0.0",
+  "description": "Lets Claude list, read, search, create and edit the documents in your Markdown editor folder.",
+  "long_description": "Connects Claude to the folder you open in Professional Markdown Editor (More… → Open folder). Claude can list, read, search, create, edit, rename and delete Markdown and text documents there, and the editor shows the changes within a few seconds. Claude can only reach the one folder you choose. Deleted documents go to a .trash folder inside it, so nothing is lost by mistake.",
+  "author": { "name": "Harsh Chhajer", "url": "https://github.com/harsh040506" },
+  "homepage": "https://professional-markdown-editor.vercel.app",
+  "repository": { "type": "git", "url": "https://github.com/harsh040506/professional-markdown-editor" },
+  "documentation": "https://github.com/harsh040506/professional-markdown-editor/blob/main/docs/claude.md",
+  "license": "MIT",
+  "icon": "icon.png",
+  "keywords": ["markdown", "notes", "editor", "documents"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.mjs", "${user_config.folder}"]
+    }
+  },
+  "user_config": {
+    "folder": {
+      "type": "directory",
+      "title": "Documents folder",
+      "description": "The folder you open in the Markdown editor. Claude can only read and change files inside it.",
+      "required": true,
+      "default": "${DOCUMENTS}"
+    }
+  },
+  "tools": [
+    { "name": "list_documents", "description": "List the documents in the folder" },
+    { "name": "read_document", "description": "Read a document" },
+    { "name": "get_outline", "description": "List a document's headings" },
+    { "name": "search_documents", "description": "Search the text of every document" },
+    { "name": "create_document", "description": "Create a new document" },
+    { "name": "write_document", "description": "Replace a document's text" },
+    { "name": "edit_document", "description": "Change part of a document" },
+    { "name": "append_to_document", "description": "Add text to a document or one of its sections" },
+    { "name": "rename_document", "description": "Rename or move a document" },
+    { "name": "delete_document", "description": "Move a document to the folder's .trash" }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=18.0.0" }
+  }
+}

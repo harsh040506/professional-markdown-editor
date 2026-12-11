@@ -176,6 +176,8 @@ Needs Node 20.11 or newer. There is no backend to start.
 
 A browser library is convenient, but it is not a backup. Use folder mode, sync, or **Download as Markdown**, for anything you cannot lose.
 
+**Claude can work on your documents too.** The editor comes with an MCP server and a Claude Desktop extension (More → Connect Claude). They let Claude list, read, search, create and edit the documents in the folder you open here, and the editor shows each change within a few seconds. Setup for Claude Desktop and Claude Code is in [docs/claude.md](docs/claude.md).
+
 **Sync across devices** (More → Sync across devices) keeps the library the same on your phone and computers when you sign in with the same Google account. Files go to Drive's hidden app folder, which only this editor can open, straight from the browser. It needs a free Google client ID once; [docs/sync.md](docs/sync.md) walks through it.
 
 ## How exporting works
@@ -256,6 +258,7 @@ Ideas that fit the "no server" rule, roughly in order. Open an issue to nudge on
 - [ ] Import from `.docx`
 - [x] Re-draw diagrams when the theme changes
 - [x] Optional sync across devices (Google Drive app folder)
+- [x] Claude connection: MCP server and Claude Desktop extension for a folder
 - [ ] Optional sync through a user-supplied Git repository
 
 ## Contributing

@@ -57,6 +57,7 @@ import { createOutline } from "./outline.js";
 import { redrawDiagrams } from "../editor/nodeviews.js";
 import { createSync } from "../sync/sync.js";
 import { openSyncDialog, summary as syncSummary } from "./sync-panel.js";
+import { openClaudeDialog } from "./claude-panel.js";
 
 const N = schema.nodes;
 const REPO_URL = "https://github.com/harsh040506/professional-markdown-editor";
@@ -759,6 +760,10 @@ function startSync() {
   });
 }
 app.openSync = () => openSyncDialog(sync, { guideUrl: REPO_URL + "/blob/main/docs/sync.md" });
+app.connectClaude = () => openClaudeDialog({
+  folderName: store.kind === "folder" ? store.rootName : null, canPickFolder: store.info().canPickFolder,
+  openFolder: () => app.openFolder(), guideUrl: REPO_URL + "/blob/main/docs/claude.md"
+});
 app.syncNow = async () => {
   if (!sync || !sync.status().on) return app.openSync();
   const t = toast("Syncing…", { kind: "busy", timeout: 0 });
@@ -1184,6 +1189,7 @@ function buildToolbar() {
       { type: "sep" },
       { label: (sync && sync.status().on) ? "Sync now" : "Sync across devices…", icon: "Sync", run: () => app.syncNow() },
       ...((sync && sync.status().on) ? [{ label: "Sync settings…", icon: "Sync", indent: true, run: () => app.openSync() }] : []),
+      { label: "Connect Claude…", icon: "Claude", run: () => app.connectClaude() },
       { type: "sep" },
       { label: "Name new documents from their first heading", icon: "H1", checked: !!settings.headingNames, run: () => { settings.headingNames = !settings.headingNames; saveSettings(); refreshTitle(); } },
       { label: "Keyboard shortcuts", icon: "Keyboard", kbd: "Mod-/", run: () => app.showShortcuts() },
