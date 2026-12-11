@@ -1118,7 +1118,7 @@ function buildToolbar() {
       { label: "Version history…", icon: "History", disabled: !doc.path, run: () => app.showHistory() },
       { type: "sep" },
       { label: "Copy as formatted text", icon: "CopyRich", run: () => app.copyRich() },
-      { label: "Find and replace…", icon: "Search", kbd: "Mod-F", run: () => openFind(view, { replace: true }) },
+      { label: "Find and replace…", icon: "Search", kbd: "Mod-Alt-F", run: () => openFind(view, { replace: true }) },
       ...(recent.length ? [{ type: "sep" }, { type: "header", label: "Recent" }, ...recent] : []),
       { type: "sep" },
       { label: settings.outline ? "Hide outline sidebar" : "Show outline sidebar", icon: "Sidebar", kbd: "Mod-Alt-O", run: () => app.toggleOutline() },
@@ -1187,7 +1187,7 @@ function buildToolbar() {
 
   const moreBtn = tbButton("More", "More", null, () => {
     menuFromButton(moreBtn, [
-      { label: "Find and replace…", icon: "Search", kbd: "Mod-F", run: () => openFind(view, { replace: true }) },
+      { label: "Find and replace…", icon: "Search", kbd: "Mod-Alt-F", run: () => openFind(view, { replace: true }) },
       { type: "sep" },
       { label: "Expand all sections", icon: "Details", run: () => view.dispatch(view.state.tr.setMeta(detailsKey, { all: true })) },
       { label: "Collapse all sections", icon: "Details", run: () => view.dispatch(view.state.tr.setMeta(detailsKey, { all: false })) },

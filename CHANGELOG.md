@@ -40,6 +40,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - The Copy buttons in the sync and Claude panels say when the browser refuses to copy, instead of failing silently.
 - A message that changes from "working" to done now shows its tick or warning icon.
 - Toolbar buttons that open a menu tell screen readers so, and whether the menu is open.
+- "Find and replace" in the menus now shows the shortcut that opens it (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>), not the one for Find.
 
 ## 1.0.0 (2026-11-14)
 
