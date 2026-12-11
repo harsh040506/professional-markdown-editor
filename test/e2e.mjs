@@ -70,7 +70,7 @@ try {
   let page = await newPage();
   await page.goto(url, { waitUntil: "load" });
   await ready(page);
-  check("the app starts and shows the initial document", (await page.$eval(".ProseMirror h1", (e) => e.textContent)).startsWith("System Commands"));
+  check("the app starts and shows the initial document", (await page.$eval(".ProseMirror h1", (e) => e.textContent)).startsWith("Welcome to your Markdown editor"));
   // Equations and diagrams are checked in a small document of their own, so the check does not depend on
   // what the welcome document holds or on how far down it puts them (equations are drawn as they near the screen).
   await openText(page, "# Drawing\n\nInline $a^2+b^2=c^2$ and a block:\n\n$$\\int_0^1 x\\,dx$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n", "drawing.md");
