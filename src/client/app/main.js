@@ -48,7 +48,7 @@ import { openHistory } from "./history.js";
 import { looksLikeMarkdown } from "../editor/plugins.js";
 import { parseMarkdown, serializeMarkdown } from "../markdown.js";
 import { Slice } from "prosemirror-model";
-import { SAMPLE } from "./sample.js";
+import { SAMPLE, SAMPLE_NAME } from "./sample.js";
 import { checkDocPath, MAX_FILE, samePathIgnoringCase, freePath } from "../storage/common.js";
 import { getMeta, setMeta } from "../storage/idb.js";
 import { frontMatterFields } from "../../shared/md.js";
@@ -1430,8 +1430,8 @@ export async function boot() {
   }
   if (!doc.path && !want) {
     if (untitled && (untitled.markdown || untitled.named)) await restoreUntitled();
-    else setDocument(SAMPLE, { path: null, name: "System Commands (Emacs Edition).md", savedMarkdown: null });
-  } else if (!doc.path && !untitled) setDocument(SAMPLE, { path: null, name: "System Commands (Emacs Edition).md", savedMarkdown: null });
+    else setDocument(SAMPLE, { path: null, name: SAMPLE_NAME, savedMarkdown: null });
+  } else if (!doc.path && !untitled) setDocument(SAMPLE, { path: null, name: SAMPLE_NAME, savedMarkdown: null });
 
   if ("launchQueue" in window) {
     window.launchQueue.setConsumer(async (launch) => {
