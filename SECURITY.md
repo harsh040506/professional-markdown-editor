@@ -6,11 +6,12 @@ Please report vulnerabilities **privately** through [GitHub's private vulnerabil
 
 ## What the app does and does not do
 
-The editor is a static web page. There is no server component, no account, no analytics and no network call that carries your documents.
+The editor is a static web page. There is no server component, no account, no analytics and no network call that carries your documents, unless you turn on sync (below).
 
 - Documents are kept in your browser (IndexedDB) or, in folder mode, in a folder you pick with the browser's own picker. Nothing is uploaded.
 - Exports (PDF, Word, HTML) are built in your browser.
 - The only requests the app makes beyond loading itself are the ones a document asks for: images and links that point to the web.
+- Sync across devices is off by default. When you turn it on, the browser library is copied to and from the hidden app folder (`drive.appdata` scope) of the Google account you sign in with, directly from the browser. The access token lasts about an hour, is kept in this browser's localStorage until then, and can only reach that folder. Sign-in runs in Google's own window and returns to `oauth.html`, which hands the token to the app over a same-site BroadcastChannel and removes it from the address bar. No Google script is loaded, so the Content-Security-Policy is unchanged. See [docs/sync.md](docs/sync.md).
 
 ## What protects you
 

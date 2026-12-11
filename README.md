@@ -169,11 +169,14 @@ Needs Node 20.11 or newer. There is no backend to start.
 | Works in | Every modern browser | Chrome, Edge, Opera and other Chromium browsers |
 | Stored in | This browser's IndexedDB | A folder on your computer, as plain `.md` and `.txt` files (other types it opens are listed too) |
 | Setup | None | Pick a folder once; the browser asks permission |
-| Changes made by other programs | n/a | Noticed on save; you choose whether to overwrite |
+| Changes made by other programs | n/a | Picked up while you edit; with unsaved changes you choose which version to keep |
+| Sync across devices | Optional, through a hidden app folder in your Google Drive ([setup](docs/sync.md)) | Use any sync app on the folder itself |
 | Survives clearing site data | No (the app asks the browser to keep it, but export what matters) | Yes |
 | Version history | ✅ | ✅ (kept in the browser, not in your folder) |
 
-A browser library is convenient, but it is not a backup. Use folder mode, or **Download as Markdown**, for anything you cannot lose.
+A browser library is convenient, but it is not a backup. Use folder mode, sync, or **Download as Markdown**, for anything you cannot lose.
+
+**Sync across devices** (More → Sync across devices) keeps the library the same on your phone and computers when you sign in with the same Google account. Files go to Drive's hidden app folder, which only this editor can open, straight from the browser. It needs a free Google client ID once; [docs/sync.md](docs/sync.md) walks through it.
 
 ## How exporting works
 
@@ -239,7 +242,7 @@ The host only ever serves files. After the page has loaded there is no network t
 
 ## Privacy
 
-The app has no analytics, no cookies, no accounts and no calls home. Fonts, math fonts and every script are served from the same site. The only requests beyond that are the ones a document asks for, such as an image linked from the web. Details and the threat model are in [SECURITY.md](SECURITY.md).
+The app has no analytics, no cookies, no accounts and no calls home. Fonts, math fonts and every script are served from the same site. The only requests beyond that are the ones a document asks for, such as an image linked from the web, and, if you turn on sync, requests to Google Drive for your own app folder. Details and the threat model are in [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
@@ -252,6 +255,7 @@ Ideas that fit the "no server" rule, roughly in order. Open an issue to nudge on
 - [x] Callouts, focus mode, copy as formatted text, recent files
 - [ ] Import from `.docx`
 - [x] Re-draw diagrams when the theme changes
+- [x] Optional sync across devices (Google Drive app folder)
 - [ ] Optional sync through a user-supplied Git repository
 
 ## Contributing
