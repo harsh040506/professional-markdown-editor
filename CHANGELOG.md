@@ -27,6 +27,20 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - `.txt` files are now saved as plain text, not rewritten as Markdown.
 - The first-run page is a short, editable tour of the editor.
 - Name rules refuse Windows device names (`con`, `nul` …), names ending in a dot or space, and parts over 255 bytes. Names are stored in Unicode NFC.
+- Updated ProseMirror, Mermaid, docx and the test browser library to their latest versions. Building from source needs Node 22.12 or newer.
+
+### Fixed
+
+- Pressing a toolbar menu button (Fonts, Insert, Export, Theme, More, the document menu) while its menu was open stacked a second copy of the menu on top, and choosing an item left the copies behind. The button now closes its menu, and only one menu is ever open per button. The same goes for a code block's language list.
+- Keyboard shortcuts such as <kbd>Ctrl</kbd>+<kbd>S</kbd> and <kbd>Ctrl</kbd>+<kbd>O</kbd> pressed inside a dialog no longer open a second dialog behind it.
+- Menus and pop-ups now follow the page when it scrolls, instead of staying where they were opened.
+- The "changed outside the editor" message no longer stays on screen after you save, reload or open another document, and a newer one replaces it instead of piling up.
+- The same message shown twice in a row replaces the first instead of stacking, and pressing Sync now repeatedly shows one "Syncing…" message.
+- Menus that are taller or wider than the window, such as More on a phone, now scroll instead of running off the screen.
+- The Copy buttons in the sync and Claude panels say when the browser refuses to copy, instead of failing silently.
+- A message that changes from "working" to done now shows its tick or warning icon.
+- Toolbar buttons that open a menu tell screen readers so, and whether the menu is open.
+- "Find and replace" in the menus now shows the shortcut that opens it (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd>), not the one for Find.
 
 ## 1.0.0 (2026-11-14)
 

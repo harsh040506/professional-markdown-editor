@@ -20,7 +20,7 @@
  */
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import { h, svg, escapeHtml } from "../ui/dom.js";
-import { openPopover, buildMenu, toast, segmented } from "../ui/overlay.js";
+import { openPopover, popoverFor, buildMenu, toast, segmented } from "../ui/overlay.js";
 import { renderMath } from "../../shared/math.js";
 import { LANGUAGES, langLabel, normalizeLang, highlightCode } from "../../shared/highlight.js";
 import { detailsKey } from "./details-plugin.js";
@@ -152,6 +152,8 @@ export class CodeBlockView {
   // can be set, including ones without highlighting.
   pickLanguage() {
     if (!this.view.editable) return;
+    const open = popoverFor(this.langBtn);
+    if (open) { open.close("toggle"); return; } // a second press closes the list
     const current = normalizeLang(this.node.attrs.language);
     const input = h("input", { class: "input menu-filter", type: "text", placeholder: "Search languages", spellcheck: "false", autocomplete: "off" });
     const items = [{ label: "Auto-detect", value: "", checked: !current }, ...LANGUAGES.map(([v, l]) => ({ label: l, value: v, keywords: v, checked: v === current }))];
@@ -279,8 +281,14 @@ export function openMathEditor(view, pos, { anchor, isNew = false } = {}) {
   doneBtn.addEventListener("click", commit);
   const rec = openPopover(box, {
     rect: () => { const d = view.nodeDOM(pos); return d && d.getBoundingClientRect ? d.getBoundingClientRect() : anchor.getBoundingClientRect(); },
-    side: "bottom", align: "start", gap: 8, focus: false,
-    onClose: (reason) => { if (reason === "outside" && !done) commit(); }
+    side: "bottom", align: "start", gap: 8, focus: false, id: "math-editor",
+    onClose: (reason) => {
+      if (done) return;
+      if (reason === "outside") commit();
+      // Another equation's editor took its place: keep this edit, but never delete the node here, since
+      // that would move the position the new editor has just been opened for.
+      else if (reason === "replaced") { if (ta.value.trim()) commit(); else done = true; }
+    }
   });
   draw();
   requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });

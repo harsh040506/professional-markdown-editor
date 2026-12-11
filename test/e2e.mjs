@@ -152,6 +152,8 @@ try {
   await openText(page, "# Trip notes\n\nFirst draft with $x^2$.\n", "trip.md");
   await page.keyboard.down("Control"); await page.keyboard.press("s"); await page.keyboard.up("Control");
   await page.waitForSelector(".dialog input");
+  await page.keyboard.down("Control"); await page.keyboard.press("s"); await page.keyboard.press("o"); await page.keyboard.up("Control"); await sleep(300);
+  check("Ctrl+S and Ctrl+O inside a dialog do not open another one", (await page.$$(".dialog")).length === 1, (await page.$$(".dialog")).length);
   await page.$eval(".dialog input", (i) => { i.value = "notes/trip"; i.dispatchEvent(new Event("input", { bubbles: true })); });
   await page.keyboard.press("Enter");
   await page.waitForFunction(async () => (await window.__editor.store.list()).some((f) => f.path === "notes/trip.md"), { timeout: 15000, polling: 200 });
@@ -314,6 +316,29 @@ Forty-two.
   const pkgVersion = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
   check("the More menu shows the version from package.json", headers.includes("Version " + pkgVersion), headers.join("|"));
   await page.keyboard.press("Escape"); await sleep(100);
+  // Pressing a menu button again closes its menu; menus never pile up, and choosing an item leaves none behind.
+  const menus = () => page.evaluate(() => document.querySelectorAll("#layer .menu").length);
+  const fonts = '#toolbar button[aria-label="Fonts"]';
+  await page.click(fonts); await sleep(150);
+  check("the Fonts button opens one menu", (await menus()) === 1, await menus());
+  await page.click(fonts); await sleep(150);
+  check("pressing Fonts again closes its menu", (await menus()) === 0, await menus());
+  for (let i = 0; i < 5; i++) { await page.click(fonts); await sleep(80); }
+  check("pressing Fonts five times leaves at most one menu", (await menus()) <= 1, await menus());
+  if (!(await menus())) { await page.click(fonts); await sleep(150); }
+  await page.evaluate(() => { const items = [...document.querySelectorAll("#layer .menu .menu-item")]; items.filter((x) => x.textContent.trim() === "Mono").pop().click(); });
+  await sleep(150);
+  check("choosing a font closes the menu and leaves nothing behind", (await menus()) === 0 && (await page.evaluate(() => document.querySelectorAll("#layer .pop").length)) === 0);
+  check("the chosen font is applied", await page.evaluate(() => document.querySelector(".ProseMirror").dataset.textFont === "mono"));
+  await page.click(fonts); await sleep(150);
+  await page.evaluate(() => { const items = [...document.querySelectorAll("#layer .menu .menu-item")]; items.filter((x) => x.textContent.trim() === "Sans").pop().click(); });
+  await sleep(150);
+  check("switching the font back leaves no menu behind", (await menus()) === 0 && await page.evaluate(() => document.querySelector(".ProseMirror").dataset.textFont === "sans"));
+  for (const label of ["Export", "More", "Theme"]) {
+    const sel = '#toolbar button[aria-label="' + label + '"]';
+    await page.click(sel); await sleep(120); await page.click(sel); await sleep(120);
+    check("pressing " + label + " twice leaves no menu open", (await menus()) === 0, await menus());
+  }
   await page.evaluate(() => { document.querySelector(".task-check").click(); });
   check("checkboxes do not toggle while locked", (await md(page)) === unlockedMd);
   await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); }; });
@@ -345,6 +370,26 @@ Forty-two.
   await sleep(600); await scrollTo(1500);
   await clickText(page, "Restore", ".toasts button, .toast button"); await sleep(400);
   check("restoring a draft applies it without scrolling away", (await md(page)).includes("extra paragraph") && Math.abs((await scrollTop()) - 1500) < 5, String(await scrollTop()));
+
+  /* ---------- phone width: nothing spills sideways, and every toolbar menu fits on the screen ---------- */
+  await page.close();
+  page = await newPage();
+  await page.setViewport({ width: 360, height: 720, isMobile: true, hasTouch: true });
+  await page.goto(url, { waitUntil: "load" });
+  await ready(page);
+  check("at phone width the page does not scroll sideways", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), await page.evaluate(() => document.documentElement.scrollWidth));
+  check("at phone width the toolbar fits on the screen", await page.$eval("#toolbar", (t) => [...t.querySelectorAll("button")].filter((b) => b.offsetParent).every((b) => b.getBoundingClientRect().right <= innerWidth + 1)));
+  const menuButtons = await page.$$eval("#toolbar button[aria-haspopup]", (bs) => bs.filter((b) => b.offsetParent && !b.disabled).map((b) => b.getAttribute("aria-label") || b.textContent.trim()));
+  const spilled = [];
+  for (const label of menuButtons) {
+    await page.evaluate((l) => [...document.querySelectorAll("#toolbar button[aria-haspopup]")].find((b) => (b.getAttribute("aria-label") || b.textContent.trim()) === l).click(), label);
+    await sleep(250);
+    const box = await page.evaluate(() => { const p = document.querySelector(".pop"); if (!p) return null; const r = p.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+    if (!box || box.l < -1 || box.r > 361 || box.t < -1 || box.b > 721) spilled.push(label + " " + JSON.stringify(box));
+    await page.keyboard.press("Escape"); await sleep(150);
+  }
+  check("at phone width every toolbar menu opens inside the screen (" + menuButtons.length + " menus)", menuButtons.length >= 3 && spilled.length === 0, spilled.join("; "));
+  check("at phone width Escape leaves no menu open", (await page.$$(".pop")).length === 0);
 
   /* ---------- offline ---------- */
   await page.close();

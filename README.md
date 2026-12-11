@@ -161,7 +161,7 @@ npm test             # unit tests: round-trip, file types, sync, the Claude conn
 npm run test:e2e     # drives the built site in Chrome, Edge or Chromium
 ```
 
-Needs Node 20.11 or newer. There is no backend to start.
+Needs Node 22.12 or newer. There is no backend to start.
 
 ## Where your documents live
 

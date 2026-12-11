@@ -26,7 +26,7 @@
 import { TextSelection, NodeSelection, AllSelection } from "prosemirror-state";
 import { undo, redo, undoDepth, redoDepth } from "prosemirror-history";
 import { h, svg, $, debounce, load, save as saveLocal, keys as localKeys, MOD } from "../ui/dom.js";
-import { menuFromButton, toast, confirmDialog, promptDialog, closeAllPopovers, openPopover, buildMenu } from "../ui/overlay.js";
+import { menuFromButton, toast, confirmDialog, promptDialog, closeAllPopovers, openPopover, buildMenu, dialogOpen } from "../ui/overlay.js";
 import { createEditor, createState, getMarkdown, getText, textDoc } from "../editor/editor.js";
 import { formatOf, languageOf, stripKnownExt, isOpenable, isEditable, extOf, ACCEPT, FORMATS } from "../../shared/formats.js";
 import { notebookToMarkdown, tableToMarkdown, codeToMarkdown } from "../../shared/convert.js";
@@ -90,6 +90,8 @@ let view = null;
 // Bumped whenever another document is loaded, so slow work (a save, a file read) that finishes after
 // the user moved on can tell that the open document is no longer the one it started with.
 let docGen = 0;
+let outsideToast = null; // see dismissOutsideToast
+let syncing = false; // one "Syncing…" message at a time, however often Sync now is pressed
 const app = {};
 // Lock ("view mode"): while true the document is read-only. Kept in settings, so a reload stays locked.
 // Read by the editor (editor.js: the editable prop, plugins.js: lockPlugin) and set only by setLocked.
@@ -316,6 +318,7 @@ const refuseWhenLocked = () => { if (!app.locked) return false; toast("The docum
  */
 function setDocument(markdown, meta) {
   docGen++;
+  dismissOutsideToast(); // a question about the previous document's file no longer applies
   Object.assign(doc, { path: null, name: "Untitled.md", named: false, mtime: null, mode: "markdown", format: "markdown", eol: "\n", viewSource: null, handle: null }, meta);
   setCurrentFile(doc.path);
   doc.savedMarkdown = meta.savedMarkdown != null ? meta.savedMarkdown : markdown;
@@ -522,6 +525,7 @@ async function writeHandle(opts) {
     const after = await handle.getFile();
     if (gen !== docGen || doc.handle !== handle) { t.update("Saved " + handle.name, "success", 1600); return true; }
     doc.mtime = after.lastModified; doc.savedMarkdown = text;
+    dismissOutsideToast(); // the file now holds this text, so the question about it is settled
     doc.dirty = docText() !== text;
     writeDraft();
     refreshTitle();
@@ -541,6 +545,7 @@ async function writeDoc(opts) {
     const r = await store.write(path, md, doc.mtime, !!opts.force);
     if (gen !== docGen || path !== doc.path) { t.update("Saved " + path, "success", 1600); return true; } // the user moved on meanwhile
     doc.mtime = r.mtime; doc.savedMarkdown = md;
+    dismissOutsideToast(); // the file now holds this text, so the question about it is settled
     // typing that happened while the file was written is still unsaved, and stays in the draft
     doc.dirty = docText() !== md;
     writeDraft();
@@ -768,9 +773,12 @@ app.connectClaude = () => openClaudeDialog({
 });
 app.syncNow = async () => {
   if (!sync || !sync.status().on) return app.openSync();
+  if (syncing) return;
+  syncing = true;
   const t = toast("Syncing…", { kind: "busy", timeout: 0 });
   try { const out = await sync.syncNow({ interactive: true }); t.update("Synced. " + syncSummary(out || {}), "success", 4000); }
   catch (e) { t.update(e.message, "error", 6000); }
+  finally { syncing = false; }
 };
 
 /* ---------- writing tools: outline, focus, typewriter, rich copy ---------- */
@@ -842,6 +850,9 @@ function recentItems() {
 // the user chooses which version to keep. Library files can only change in another tab of this editor,
 // which says so through filesChannel.
 let watching = false, outsideAsked = null;
+// The open "changed outside the editor" question (outsideToast, declared at the top). Only one is shown at
+// a time, and it goes away when the document is saved, reloaded or replaced, so it never goes stale.
+function dismissOutsideToast() { if (outsideToast) { outsideToast.dismiss(); outsideToast = null; } }
 async function outsideMtime() {
   if (doc.handle && !doc.path) {
     if (doc.handle.queryPermission && (await doc.handle.queryPermission({ mode: "read" })) !== "granted") return null;
@@ -865,11 +876,13 @@ async function checkOutside() {
     if (gen !== docGen || saving) return;
     const theirs = doc.mode === "markdown" ? serializeMarkdown(parseMarkdown(f.content)) : f.content;
     if (theirs === doc.savedMarkdown || f.content === doc.savedMarkdown) { doc.mtime = f.mtime; return; } // only touched
-    if (!doc.dirty) { loadOutside(f); toast("“" + doc.name + "” was changed outside the editor and has been reloaded.", { action: { label: "Undo", run: () => { undo(view.state, view.dispatch); } } }); return; }
+    if (!doc.dirty) { dismissOutsideToast(); loadOutside(f); toast("“" + doc.name + "” was changed outside the editor and has been reloaded.", { action: { label: "Undo", run: () => { undo(view.state, view.dispatch); } } }); return; }
     outsideAsked = f.mtime;
-    toast("“" + doc.name + "” was changed outside the editor. You have unsaved changes here.", {
+    dismissOutsideToast();
+    outsideToast = toast("“" + doc.name + "” was changed outside the editor. You have unsaved changes here.", {
       timeout: 0,
       action: { label: "Choose…", run: async () => {
+        outsideToast = null;
         if (gen !== docGen) return;
         const useFile = await confirmDialog({ title: "Which version do you want?", message: "The file was changed by another program since you opened it, and you have unsaved changes here. Load the file's version (your text stays one Undo away), or keep yours: saving then asks before writing over the file.", confirm: "Load the file's version" });
         if (useFile && gen === docGen) loadOutside(await readOutside());
@@ -1105,7 +1118,7 @@ function buildToolbar() {
       { label: "Version history…", icon: "History", disabled: !doc.path, run: () => app.showHistory() },
       { type: "sep" },
       { label: "Copy as formatted text", icon: "CopyRich", run: () => app.copyRich() },
-      { label: "Find and replace…", icon: "Search", kbd: "Mod-F", run: () => openFind(view, { replace: true }) },
+      { label: "Find and replace…", icon: "Search", kbd: "Mod-Alt-F", run: () => openFind(view, { replace: true }) },
       ...(recent.length ? [{ type: "sep" }, { type: "header", label: "Recent" }, ...recent] : []),
       { type: "sep" },
       { label: settings.outline ? "Hide outline sidebar" : "Show outline sidebar", icon: "Sidebar", kbd: "Mod-Alt-O", run: () => app.toggleOutline() },
@@ -1174,7 +1187,7 @@ function buildToolbar() {
 
   const moreBtn = tbButton("More", "More", null, () => {
     menuFromButton(moreBtn, [
-      { label: "Find and replace…", icon: "Search", kbd: "Mod-F", run: () => openFind(view, { replace: true }) },
+      { label: "Find and replace…", icon: "Search", kbd: "Mod-Alt-F", run: () => openFind(view, { replace: true }) },
       { type: "sep" },
       { label: "Expand all sections", icon: "Details", run: () => view.dispatch(view.state.tr.setMeta(detailsKey, { all: true })) },
       { label: "Collapse all sections", icon: "Details", run: () => view.dispatch(view.state.tr.setMeta(detailsKey, { all: false })) },
@@ -1201,6 +1214,9 @@ function buildToolbar() {
       { label: "Open-source licenses", icon: "File", run: () => window.open("THIRD_PARTY_NOTICES.txt", "_blank", "noopener,noreferrer") }
     ], { align: "end", width: 250 });
   });
+
+  // buttons that open a menu say so to screen readers (aria-expanded is kept by the popover)
+  for (const b of [titleBtn, fontBtn, insertBtn, exportBtn, themeBtn, moreBtn]) { b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
 
   tb.append(
     h("div", { class: "tb-group" }, titleBtn),
@@ -1320,7 +1336,7 @@ function setupContextMenu() {
       ...(hasSel && !locked ? [{ type: "sep" }, { label: "Bold", icon: "Bold", kbd: "Mod-B", run: run(() => C.toggleBold(view.state, view.dispatch)) }, { label: "Italic", icon: "Italic", kbd: "Mod-I", run: run(() => C.toggleItalic(view.state, view.dispatch)) }, { label: "Link…", icon: "Link", kbd: "Mod-K", run: () => app.editLink() }] : [])
     ];
     const m = buildMenu(items, { onRun: () => rec.close("run"), width: 230 });
-    const rec = openPopover(m.el, { rect: { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 }, side: "bottom", align: "start", gap: 2, focus: false });
+    const rec = openPopover(m.el, { rect: { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY, width: 0, height: 0 }, side: "bottom", align: "start", gap: 2, focus: false, id: "context-menu" });
     m.el.dataset.autoActive = ""; m.focus();
   });
 }
@@ -1355,10 +1371,13 @@ export async function boot() {
   // App shortcuts that must work while focus is outside the editor (toolbar, body, the find panel)
   document.addEventListener("keydown", (e) => {
     if (e.defaultPrevented) return; // the editor's own shortcut already handled it
-    if (e.key === "F2" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !document.querySelector(".dialog")) { e.preventDefault(); app.rename(); return; }
+    if (e.key === "F2" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !dialogOpen()) { e.preventDefault(); app.rename(); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (!mod || e.altKey && e.code !== "KeyF") return;
     const k = e.key.toLowerCase();
+    // While a dialog is open, these shortcuts would open a second dialog or act on the page behind it.
+    // Save, Open and Print are still kept from the browser, which would otherwise show its own dialogs.
+    if (dialogOpen()) { if (k === "s" || k === "o" || k === "p") e.preventDefault(); return; }
     if (k === "s") { e.preventDefault(); app.save(); }
     else if (k === "o") { e.preventDefault(); app.openFiles(); }
     else if (k === "p") { e.preventDefault(); app.exportAs("pdf"); }

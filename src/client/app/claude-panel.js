@@ -4,11 +4,11 @@
  * does nothing here; it only explains the setup and offers the extension download.
  */
 import { h, svg } from "../ui/dom.js";
-import { dialog, toast } from "../ui/overlay.js";
+import { dialog, copyText } from "../ui/overlay.js";
 
 export function openClaudeDialog({ folderName, canPickFolder, openFolder, guideUrl }) {
   const code = (text) => h("div", { class: "sync-copy-row" }, h("code", null, text),
-    h("button", { class: "icon-btn", type: "button", "data-tip": "Copy", "aria-label": "Copy command", onclick: () => navigator.clipboard.writeText(text).then(() => toast("Copied")) }, svg("Copy", 15)));
+    h("button", { class: "icon-btn", type: "button", "data-tip": "Copy", "aria-label": "Copy command", onclick: () => copyText(text) }, svg("Copy", 15)));
   const folderPart = folderName
     ? h("p", { class: "dialog-text" }, "Choose the folder “", h("strong", null, folderName), "” when Claude asks which folder to use. Changes Claude makes show up here within a few seconds.")
     : h("p", { class: "dialog-text" }, "Claude works with documents in a folder on this computer, not with the browser library. ",

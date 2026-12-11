@@ -111,7 +111,8 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 1.5; resize: none
 
 /* ---------- popovers and menus ---------- */
 #layer { position: relative; z-index: 50; }
-.pop { position: fixed; z-index: 60; }
+/* a popover never runs off a short or narrow screen: past that it scrolls (the More menu on a phone) */
+.pop { position: fixed; z-index: 60; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; }
 .menu, .menu-with-filter, .link-pop, .math-pop {
   background: var(--popover); color: var(--text); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover), var(--ring);
   animation: pop-in .12s var(--ease-out);
