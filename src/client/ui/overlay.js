@@ -426,14 +426,16 @@ export function confirmDialog({ title, message, confirm = "Confirm", danger = fa
  * validate(value) returns an error message to show (the dialog stays open) or "" to accept.
  * Enter submits; the initial value is pre-selected so it can be typed over.
  */
-export function promptDialog({ title, label, value = "", placeholder = "", confirm = "Save", validate }) {
+// `select` is an optional [start, end] range of the value to select at first (for example the file name
+// without its extension); by default the whole value is selected. `note` is an optional line under the field.
+export function promptDialog({ title, label, value = "", placeholder = "", confirm = "Save", validate, select, note }) {
   return new Promise((resolve) => {
     let result = null;
     const field = textField({ label, value, placeholder, autofocus: true });
     const err = h("div", { class: "field-error" });
     const d = dialog({
       title, width: 420,
-      body: h("div", null, field.el, err),
+      body: h("div", null, field.el, note ? h("div", { class: "field-note" }, note) : null, err),
       actions: [
         { label: "Cancel", run: (close) => close() },
         { label: confirm, variant: "primary", run: (close) => submit(close) }
@@ -447,7 +449,7 @@ export function promptDialog({ title, label, value = "", placeholder = "", confi
       result = v; close();
     }
     field.input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(d.close); } });
-    field.input.select();
+    if (select) field.input.setSelectionRange(select[0], select[1]); else field.input.select();
   });
 }
 

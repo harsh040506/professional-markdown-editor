@@ -3,7 +3,7 @@
 //   node test/editing.mjs
 import { EditorState, TextSelection } from "prosemirror-state";
 import { parseMarkdown, serializeMarkdown } from "../src/client/markdown.js";
-import { moveBlock } from "../src/client/editor/commands.js";
+import { moveBlock, insertFrontMatter, guardFrontMatter } from "../src/client/editor/commands.js";
 import { buildQuery, findMatches, expandReplacement, replaceAll, MAX_MATCHES } from "../src/client/editor/search.js";
 
 let failed = 0, total = 0;
@@ -97,6 +97,31 @@ function replaced(md, q, replacement) {
   check("an empty replacement deletes", out === "abc\n", JSON.stringify(out));
 }
 check("literal replacement ignores $ patterns", expandReplacement("$1", { groups: ["x", "y"] }, false) === "$1");
+
+
+/* ---------- front matter (Properties) ---------- */
+{
+  const [ok, out, s] = run(stateAt("# My trip\n\ntext\n", "text"), insertFrontMatter);
+  check("Properties adds front matter with the heading as title", ok && out === "---\ntitle: My trip\n---\n\n# My trip\n\ntext\n", JSON.stringify(out));
+  check("the cursor goes into the Properties panel", s.selection.$from.parent.type.name === "front_matter");
+}
+{
+  const src = "---\ntitle: x\n---\n\nbody\n";
+  const [ok, out] = run(stateAt(src, "body"), insertFrontMatter);
+  check("Properties on a document that has them only moves the cursor", ok && out === src, JSON.stringify(out));
+  const [blocked, after] = run(stateAt(src, "body"), guardFrontMatter(-1));
+  check("Backspace at the start of the text below does not merge it into the panel", blocked && after === src, JSON.stringify(after));
+  const st = stateAt(src, "title");
+  const end = EditorState.create({ doc: st.doc, selection: TextSelection.create(st.doc, 1 + st.doc.firstChild.content.size) });
+  check("Delete at the end of the panel does not pull the text in", run(end, guardFrontMatter(1))[0] === true);
+}
+{
+  const doc = parseMarkdown("---\ntitle: x\n---\n\nbody\n");
+  const tr = EditorState.create({ doc }).tr.delete(1, 1 + doc.firstChild.content.size);
+  const empty = EditorState.create({ doc: tr.doc, selection: TextSelection.create(tr.doc, 1) });
+  const [ok, out] = run(empty, guardFrontMatter(-1));
+  check("Backspace in an empty panel removes it", ok && out === "body\n", JSON.stringify(out));
+}
 
 console.log(`${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);

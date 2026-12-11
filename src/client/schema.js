@@ -40,8 +40,19 @@ const tables = tableNodes({
 
 export const schema = new Schema({
   nodes: {
-    // The document is one or more blocks; an empty document still holds one empty paragraph.
-    doc: { content: "block+" },
+    // The document is one or more blocks; an empty document still holds one empty paragraph. Front matter
+    // can only be the very first node, which is where Markdown tools look for it.
+    doc: { content: "front_matter? block+" },
+    // Front matter: the YAML (or TOML) properties block at the top of a file, kept byte for byte and edited
+    // as plain text in a "Properties" panel. `fence` is "---" (YAML) or "+++" (TOML). Not in the block
+    // group, so nothing can create it in the middle of a document (see commands.insertFrontMatter).
+    front_matter: {
+      attrs: { fence: { default: "---" } },
+      content: "text*", marks: "", code: true, defining: true, isolating: true,
+      toDOM: (n) => ["div", { class: "front-matter", "data-fence": n.attrs.fence },
+        ["div", { class: "front-matter-label", contenteditable: "false" }, "Properties"],
+        ["pre", { class: "front-matter-body", spellcheck: "false" }, ["code", 0]]]
+    },
     paragraph: {
       content: "inline*", group: "block",
       parseDOM: [{ tag: "p" }],

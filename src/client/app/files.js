@@ -2,8 +2,9 @@
  * "Open" dialog: the Markdown documents in the current storage (the browser library, or the opened
  * folder and its subfolders), with search.
  * Keyboard: type to filter (any part of the path), arrows to move, Enter to open. Rows show the file
- * name, its folder, and when it was last changed and how big it is. Library documents can be deleted
- * (a folder's files are never deleted from here).
+ * name, its folder, and when it was last changed and how big it is. Any document can be renamed (its
+ * drafts and version history move with it); library documents can be deleted (a folder's files are never
+ * deleted from here).
  * The footer buttons switch between the library, a folder on this computer, and a single file from disk.
  */
 import { h, svg, load, save } from "../ui/dom.js";
@@ -83,6 +84,9 @@ export async function openFileBrowser(app) {
       row.addEventListener("click", () => choose(f));
       row.addEventListener("pointermove", () => setActive(i));
       const item = h("div", { class: "file-item" }, row);
+      const ren = h("button", { class: "icon-btn file-ren", type: "button", "aria-label": "Rename " + name, "data-tip": "Rename" }, svg("Edit", 15));
+      ren.addEventListener("click", () => rename(f));
+      item.appendChild(ren);
       if (!inFolder) {
         const del = h("button", { class: "icon-btn file-del", type: "button", "aria-label": "Delete " + name, "data-tip": "Delete from this browser" }, svg("Delete", 15));
         del.addEventListener("click", () => remove(f));
@@ -99,6 +103,12 @@ export async function openFileBrowser(app) {
     rows[active] && rows[active].scrollIntoView({ block: "nearest" });
   }
   function choose(f) { d.close(); app.openPath(f.path); }
+  async function rename(f) {
+    const to = await app.renamePath(f.path);
+    if (!to) return;
+    files = files.map((x) => (x.path === f.path ? { ...x, path: to } : x)).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" }));
+    if (list.isConnected) render();
+  }
   async function remove(f) {
     const ok = await confirmDialog({ title: "Delete document?", message: "“" + f.path + "” and its saved versions will be removed from this browser. You can undo right after, but not once you leave this page.", confirm: "Delete", danger: true });
     if (!ok) return;
@@ -125,6 +135,7 @@ export async function openFileBrowser(app) {
     if (e.key === "ArrowDown") { e.preventDefault(); setActive(Math.min(shown.length - 1, active + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(Math.max(0, active - 1)); }
     else if (e.key === "Enter" && shown[active]) { e.preventDefault(); choose(shown[active]); }
+    else if (e.key === "F2" && shown[active]) { e.preventDefault(); rename(shown[active]); }
   });
   await loadFiles();
 }

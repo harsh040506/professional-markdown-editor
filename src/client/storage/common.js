@@ -8,6 +8,8 @@
  *   write(path, content, baseMtime, force)  {path, mtime}; rejects with status 409 when the file changed
  *                                           since baseMtime (or exists, when baseMtime is null) unless force
  *   remove(path)
+ *   rename(from, to)                        {path, mtime}; moves the document and its version history;
+ *                                           404 when missing, 409 when the new name is taken
  *   history(path) / version(path, id)       earlier saved texts, newest first / one version's text
  *   saveAsset(docPath, name, blob)          stores an image beside the document, returns its relative src
  *   readAsset(path)                         the image as a Blob, or null
@@ -38,14 +40,43 @@ export const fail = (status, message) => Object.assign(new Error(message), { sta
  */
 export function checkDocPath(path) {
   if (typeof path !== "string" || !path || path.length > 1024 || path.includes("\0")) throw fail(400, "Enter a file name");
-  const clean = path.replace(/\\/g, "/");
+  // NFC: macOS often hands out names in decomposed form (NFD), which would otherwise count as a second
+  // file with the same visible name.
+  const clean = path.replace(/\\/g, "/").normalize("NFC");
   if (/^\/|^[A-Za-z]:/.test(clean)) throw fail(400, "Use a path inside the folder, without a leading / or drive letter");
   const parts = clean.split("/");
   if (parts.some((p) => !p || p === "." || p === "..")) throw fail(400, "Use a path inside the folder (no empty parts, ./ or ../)");
   if (parts.some((p) => p.startsWith("."))) throw fail(400, "Names that start with a dot are not allowed");
   if (/[<>:"|?*\x00-\x1f]/.test(clean)) throw fail(400, "The file name contains characters that are not allowed (< > : \" | ? *)");
+  // Windows refuses these, so a folder on Windows (or a synced copy of it) could not hold the file.
+  if (parts.some((p) => /[. ]$/.test(p))) throw fail(400, "Names cannot end with a dot or a space");
+  if (parts.some((p) => RESERVED.test(p))) throw fail(400, "“" + parts.find((p) => RESERVED.test(p)) + "” is a name Windows reserves; choose another");
+  if (parts.some((p) => new TextEncoder().encode(p).length > 255)) throw fail(400, "Each part of the name can be at most 255 bytes long");
   if (!TEXT_EXT.test(clean)) throw fail(400, "Save as a .md, .markdown or .txt file");
   return clean;
+}
+// Device names Windows reserves, with or without an extension ("con", "CON.md", "lpt1.txt").
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
+
+// Two paths that name the same file on a case-insensitive system (Windows, macOS): used to allow
+// "notes.md" -> "Notes.md" as a rename rather than reporting a conflict with itself.
+export const samePathIgnoringCase = (a, b) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").toLowerCase();
+
+/**
+ * The first free name for `path` given the taken paths: "notes.md", then "notes-2.md", "notes-3.md" …
+ * Comparison ignores case, because folders on Windows and macOS do.
+ * @param {string} path
+ * @param {Iterable<string>} taken
+ */
+export function freePath(path, taken) {
+  const used = new Set([...taken].map((p) => p.toLowerCase()));
+  if (!used.has(path.toLowerCase())) return path;
+  const m = /^(.*?)(\.[^./]+)?$/.exec(path);
+  for (let n = 2; n < 1000; n++) {
+    const p = m[1] + "-" + n + (m[2] || "");
+    if (!used.has(p.toLowerCase())) return p;
+  }
+  return path;
 }
 
 // Path helpers ("/" separators).

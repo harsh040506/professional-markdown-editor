@@ -48,14 +48,16 @@ const NO_PAGE_BOXES = /Firefox\//.test(navigator.userAgent);
 /**
  * Opens the export dialog for "pdf", "docx" or "html".
  * @param {"pdf"|"docx"|"html"} format
- * @param {{view, title: string, base: string, settings: object, docPath: string|null}} ctx
+ * @param {{view, title: string, base: string, settings: object, docPath: string|null, nameKey?: string|null}} ctx
  *        title goes into the PDF header/metadata, base is the suggested file name, docPath lets the
- *        exporters find the document's stored images
+ *        exporters find the document's stored images. nameKey identifies the document: a file name typed
+ *        here is remembered for it ("mde:export-name:<nameKey>") and offered again next time.
  */
-export function openExportDialog(format, { view, title, base, settings, docPath }) {
+export function openExportDialog(format, { view, title, base, settings, docPath, nameKey }) {
   const f = FORMATS[format];
   const opts = Object.assign({}, DEFAULTS, load("export:" + format, {}));
-  const name = textField({ label: "File name", value: base });
+  const remembered = nameKey ? load("export-name:" + nameKey, null) : null;
+  const name = textField({ label: "File name", value: remembered || base });
   const ctl = {};
   const rows = [h("div", { class: "export-name" }, name.el, h("span", { class: "export-ext" }, "." + f.ext))];
   if (format === "pdf" || format === "docx") {
@@ -99,6 +101,7 @@ export function openExportDialog(format, { view, title, base, settings, docPath 
     save("export:" + format, opts);
     const fileBase = (name.value.trim() || base).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(0, 120) || "Untitled";
     const fileName = fileBase + "." + f.ext;
+    if (nameKey) save("export-name:" + nameKey, fileBase !== base ? fileBase : null);
     btn.disabled = true;
     close();
     const t = toast(format === "pdf" ? "Preparing the print view…" : "Exporting " + fileName + "…", { kind: "busy", timeout: 0 });

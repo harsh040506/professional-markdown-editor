@@ -10,8 +10,8 @@
  * the UI points people at folder mode and at Download for backups.
  */
 import { run, wrap } from "./idb.js";
-import { snapshot, listVersions, readVersion, dropVersions } from "./versions.js";
-import { checkDocPath, dirOf, assetName, fail, friendly, MAX_ASSET } from "./common.js";
+import { snapshot, listVersions, readVersion, dropVersions, moveVersions } from "./versions.js";
+import { checkDocPath, dirOf, assetName, fail, friendly, samePathIgnoringCase, MAX_ASSET } from "./common.js";
 
 const SCOPE = (path) => "library:" + path;
 
@@ -56,6 +56,32 @@ export class LibraryBackend {
       await run(["files", "versions"], "readwrite", async (files, versions) => {
         await wrap(files.delete(path));
         await dropVersions(versions, SCOPE(path));
+      });
+    } catch (e) { throw friendly(e); }
+  }
+
+  /**
+   * Renames (or moves) a document in one transaction: the record moves to the new path with its mtime
+   * unchanged and its version history follows. Rejects with 404 when the document is gone and 409 when
+   * another document already has the new name. Images stay where they are (the shell copies them when
+   * the folder changes, see relocateImages in app/main.js).
+   * @returns {Promise<{path: string, mtime: number}>}
+   */
+  async rename(from, to) {
+    const a = checkDocPath(from), b = checkDocPath(to);
+    if (a === b) return this.read(a).then((f) => ({ path: f.path, mtime: f.mtime }));
+    try {
+      return await run(["files", "versions"], "readwrite", async (files, versions) => {
+        const rec = await wrap(files.get(a));
+        if (!rec) throw fail(404, "File not found");
+        // the library is case-sensitive, but a name differing only in case would collide in a folder
+        // or on download, so it counts as taken unless it is this very document
+        const keys = await wrap(files.getAllKeys());
+        if (keys.some((k) => k !== a && samePathIgnoringCase(k, b))) throw fail(409, "A document with that name already exists");
+        await wrap(files.put({ ...rec, path: b }));
+        await wrap(files.delete(a));
+        await moveVersions(versions, SCOPE(a), SCOPE(b));
+        return { path: b, mtime: rec.mtime };
       });
     } catch (e) { throw friendly(e); }
   }

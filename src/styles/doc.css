@@ -84,6 +84,13 @@
 .doc-body[data-text-font="serif"] pre { font-size: 14px; }
 .doc-body .html-raw { color: var(--ink-2); }
 
+/* front matter: shown as a small properties panel at the top of the page */
+.doc-body .front-matter { margin: 0 0 1.4em; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-1); }
+.doc-body .front-matter-label { font: 500 11.5px/1 var(--font-ui); letter-spacing: .02em; color: var(--muted); padding: 9px 12px 0; user-select: none; }
+.doc-body .front-matter-body { margin: 0; padding: 6px 12px 10px; background: none; color: var(--ink-2); font: 13px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-body .front-matter-body code { color: inherit; }
+@media print { .doc-body .front-matter { display: none; } }
+
 .doc-body .hljs-comment, .doc-body .hljs-quote { color: var(--hl-comment); font-style: italic; }
 .doc-body .hljs-keyword, .doc-body .hljs-selector-tag, .doc-body .hljs-name, .doc-body .hljs-tag { color: var(--hl-keyword); }
 .doc-body .hljs-string, .doc-body .hljs-regexp, .doc-body .hljs-symbol, .doc-body .hljs-bullet, .doc-body .hljs-char.escape_ { color: var(--hl-string); }

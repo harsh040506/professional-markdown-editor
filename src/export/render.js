@@ -92,6 +92,8 @@ export function createRenderer({ resolveImage = (s) => s, details = "expanded", 
   };
   r.fence = code;
   r.code_block = code;
+  // Front matter is metadata for other tools (static-site generators, note apps), not part of the page.
+  r.front_matter = () => "";
   r.html_raw = (tokens, i) => `<pre class="html-raw"><code>${esc(tokens[i].content.replace(/\n$/, ""))}</code></pre>\n`;
 
   // Collapsible sections, drawn like the editor's DetailsView: arrow, summary, body.

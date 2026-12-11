@@ -15,8 +15,8 @@
  * navigator.storage.getDirectory(), which is how the tests exercise this class in a headless browser.
  */
 import { run } from "./idb.js";
-import { snapshot, listVersions, readVersion, dropVersions } from "./versions.js";
-import { checkDocPath, dirOf, baseOf, assetName, fail, friendly, MD_EXT, SKIP_DIRS, MAX_FILE, MAX_ASSET } from "./common.js";
+import { snapshot, listVersions, readVersion, dropVersions, moveVersions } from "./versions.js";
+import { checkDocPath, dirOf, baseOf, assetName, fail, friendly, samePathIgnoringCase, MD_EXT, SKIP_DIRS, MAX_FILE, MAX_ASSET } from "./common.js";
 
 const SCOPE = (id, path) => id + ":" + path;
 
@@ -116,6 +116,57 @@ export class FolderBackend {
     await d.removeEntry(baseOf(path));
     this.known.delete(path);
     await run(["versions"], "readwrite", (v) => dropVersions(v, SCOPE(this.id, path)));
+  }
+
+  /**
+   * Renames (or moves) a file inside the folder. Uses FileSystemFileHandle.move() where the browser has
+   * it (Chromium, for files on disk), which keeps the file's identity; otherwise writes the new file and
+   * then removes the old one, so a failure half way never loses the text. A change of case only
+   * ("notes.md" -> "Notes.md") is allowed, and goes through a temporary name on systems that would see
+   * both names as the same file. Versions follow the file.
+   * @returns {Promise<{path: string, mtime: number}>}
+   */
+  async rename(from, to) {
+    const a = checkDocPath(from), b = checkDocPath(to);
+    await this.ensurePermission();
+    if (a === b) { const f = await (await this.fileHandle(a)).getFile(); return { path: a, mtime: f.lastModified }; }
+    const caseOnly = samePathIgnoringCase(a, b);
+    try {
+      const src = await this.fileHandle(a).catch(() => { throw fail(404, "File not found"); });
+      if (!caseOnly) {
+        let exists = false;
+        try { await this.fileHandle(b); exists = true; } catch { /* free */ }
+        if (exists) throw fail(409, "A file with that name already exists");
+      }
+      const moveTo = async (handle, path) => {
+        const dir = await this.dir(dirOf(path), true);
+        if (dirOf(path) === dirOf(a) || caseOnly) await handle.move(baseOf(path)); else await handle.move(dir, baseOf(path));
+      };
+      let moved = false;
+      if (typeof src.move === "function") {
+        try {
+          if (caseOnly) { const tmp = a + ".renaming-" + Date.now().toString(36) + ".md"; await moveTo(src, tmp); await moveTo(src, b); }
+          else await moveTo(src, b);
+          moved = true;
+        } catch (e) { if (e && e.status) throw e; /* not supported for this file: copy instead */ }
+      }
+      if (!moved) {
+        const content = await (await src.getFile()).text();
+        const writeTo = async (path) => { const w = await (await this.fileHandle(path, true)).createWritable(); await w.write(content); await w.close(); };
+        const removeAt = async (path) => (await this.dir(dirOf(path))).removeEntry(baseOf(path));
+        if (caseOnly) {
+          // keep a copy under a temporary name until the new name exists, so the text is never only in memory
+          const tmp = a + ".renaming-" + Date.now().toString(36) + ".md";
+          await writeTo(tmp); await removeAt(a); await writeTo(b); await removeAt(tmp);
+        } else { await writeTo(b); await removeAt(a); }
+      }
+      const known = this.known.get(a);
+      this.known.delete(a);
+      if (known != null) this.known.set(b, known);
+      await run(["versions"], "readwrite", (v) => moveVersions(v, SCOPE(this.id, a), SCOPE(this.id, b))).catch(() => {});
+      const f = await (await this.fileHandle(b)).getFile();
+      return { path: b, mtime: f.lastModified };
+    } catch (e) { throw friendly(e); }
   }
 
   history(path) { return run(["versions"], "readonly", (v) => listVersions(v, SCOPE(this.id, path))); }

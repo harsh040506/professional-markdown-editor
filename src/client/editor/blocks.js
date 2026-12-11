@@ -40,6 +40,7 @@ export function insertItems(app) {
     { id: "math-inline", label: "Inline equation", icon: "MathInline", kbd: "Mod-Shift-E", keywords: "math latex inline $", run: (v) => C.insertMathInline(v.state, v.dispatch) },
     { id: "diagram", label: "Diagram", icon: "Diagram", keywords: "mermaid flowchart chart graph sequence", run: (v) => C.insertDiagram(v.state, v.dispatch) },
     { id: "details", label: "Collapsible section", icon: "Details", keywords: "details summary toggle accordion answer", run: (v) => C.insertDetails("")(v.state, v.dispatch) },
+    { id: "properties", label: "Properties (front matter)", icon: "Details", keywords: "front matter yaml metadata title tags properties frontmatter ---", run: (v) => C.insertFrontMatter(v.state, v.dispatch) },
     { id: "divider", label: "Divider", icon: "Divider", keywords: "hr rule line ---", run: (v) => C.insertHorizontalRule(v.state, v.dispatch) },
     { id: "date", label: "Today's date", icon: "Calendar", keywords: "date today time", run: (v) => {
       const d = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });

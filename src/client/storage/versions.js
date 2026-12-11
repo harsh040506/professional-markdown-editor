@@ -4,7 +4,7 @@
  *
  * A version belongs to a "scope" ("<backend id>:<path>"): the library keeps its own, and each opened
  * folder has its own, so two documents with the same path in different places never mix. The newest
- * KEEP_VERSIONS are kept. Renaming a document starts a new history, because versions are keyed by path.
+ * KEEP_VERSIONS are kept. Renaming a document carries its history along (moveVersions).
  */
 import { wrap } from "./idb.js";
 import { KEEP_VERSIONS, fail } from "./common.js";
@@ -42,4 +42,21 @@ export async function readVersion(versions, scope, id) {
 export async function dropVersions(versions, scope) {
   const keys = await wrap(versions.index("scope").getAllKeys(scope));
   for (const k of keys) await wrap(versions.delete(k));
+}
+
+/**
+ * Moves every version of `from` to `to` (a rename), so the history follows the document. Versions the
+ * target already has (from an earlier file of that name that was replaced) are kept; the newest
+ * KEEP_VERSIONS of the combined set survive. Same transaction rules as snapshot().
+ */
+export async function moveVersions(versions, from, to) {
+  if (from === to) return;
+  const all = await wrap(versions.index("scope").getAll(from));
+  for (const rec of all) {
+    await wrap(versions.delete(rec.key));
+    await wrap(versions.put({ ...rec, key: to + SEP + rec.id, scope: to }));
+  }
+  const merged = await wrap(versions.index("scope").getAll(to));
+  merged.sort((a, b) => b.at - a.at);
+  for (const old of merged.slice(KEEP_VERSIONS)) await wrap(versions.delete(old.key));
 }
