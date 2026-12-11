@@ -118,6 +118,14 @@ check("trash is not listed", !r.data.documents.some((d) => d.path.includes("idea
 // protocol
 r = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
 check("initialize agrees on the version", r.result.protocolVersion === "2025-06-18" && r.result.capabilities.tools && r.result.serverInfo.name === "markdown-editor");
+{
+  // The server, the extension manifest and package.json carry the same release number.
+  const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  const pkg = JSON.parse(await fs.readFile(path.join(repo, "package.json"), "utf8"));
+  const manifest = JSON.parse(await fs.readFile(path.join(repo, "mcp", "manifest.json"), "utf8"));
+  check("the server reports the package version", r.result.serverInfo.version === pkg.version, r.result.serverInfo.version);
+  check("the extension manifest has the package version", manifest.version === pkg.version, manifest.version);
+}
 r = await handle({ jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "1999-01-01" } });
 check("an unknown version gets the newest", r.result.protocolVersion === "2025-11-25");
 r = await handle({ jsonrpc: "2.0", method: "notifications/initialized" });

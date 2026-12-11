@@ -26,6 +26,7 @@ const nm = (...p) => path.join(root, "node_modules", ...p);
 
 // Absolute address of the deployed site, for the link-preview tags. SITE_URL wins; Vercel's production domain
 // is picked up automatically, so a Vercel deploy needs no setup. Without either, the tags are left out.
+const PKG = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const SITE_URL = (process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : "")).replace(/\/+$/, "");
 
 const copyFile = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(from, to); };
@@ -59,7 +60,11 @@ const esbuildOptions = (dev) => ({
   loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" },
   legalComments: "none",
   // Google sign-in for sync (docs/sync.md): a client ID set here is used on every device without pasting it.
-  define: { __GOOGLE_CLIENT_ID__: JSON.stringify((process.env.MDE_GOOGLE_CLIENT_ID || "").trim()) },
+  // The version shown in the More menu comes from package.json, so it is written in one place.
+  define: {
+    __GOOGLE_CLIENT_ID__: JSON.stringify((process.env.MDE_GOOGLE_CLIENT_ID || "").trim()),
+    __APP_VERSION__: JSON.stringify(PKG.version)
+  },
   metafile: true,
   logLevel: dev ? "info" : "warning"
 });

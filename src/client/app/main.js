@@ -61,6 +61,8 @@ import { openClaudeDialog } from "./claude-panel.js";
 
 const N = schema.nodes;
 const REPO_URL = "https://github.com/harsh040506/professional-markdown-editor";
+/* global __APP_VERSION__ */
+const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev"; // filled in from package.json by the build
 
 // Editor preferences. Defaults first, then whatever was saved, so new settings get a default.
 // headingNames: an untitled document that was never given a name shows (and is saved under) its first heading.
@@ -1194,6 +1196,7 @@ function buildToolbar() {
       { label: "Name new documents from their first heading", icon: "H1", checked: !!settings.headingNames, run: () => { settings.headingNames = !settings.headingNames; saveSettings(); refreshTitle(); } },
       { label: "Keyboard shortcuts", icon: "Keyboard", kbd: "Mod-/", run: () => app.showShortcuts() },
       { type: "sep" },
+      { type: "header", label: "Version " + APP_VERSION },
       { label: "Source code on GitHub", icon: "OpenLink", run: () => window.open(REPO_URL, "_blank", "noopener,noreferrer") },
       { label: "Open-source licenses", icon: "File", run: () => window.open("THIRD_PARTY_NOTICES.txt", "_blank", "noopener,noreferrer") }
     ], { align: "end", width: 250 });

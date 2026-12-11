@@ -1,6 +1,6 @@
 # Deploying
 
-The build produces `dist/`, a folder of static files. Nothing runs on a server, so there is nothing to configure beyond "serve this folder".
+The build produces `dist/`, a folder of static files. Nothing runs on a server, so there is nothing to configure beyond "serve this folder". Two environment variables are optional: `SITE_URL` for link previews and `MDE_GOOGLE_CLIENT_ID` for sync across devices.
 
 ```bash
 npm ci
@@ -18,7 +18,7 @@ Import the repository. `vercel.json` already sets the install command, build com
 3. Build command `npm run build`, output directory `dist`. Framework preset: none.
 4. Deploy. Every push to the default branch redeploys; pull requests get preview URLs.
 
-Free-plan limits (per Cloudflare's documentation): 500 builds a month, 20,000 files per site, 25 MiB per file. The site is about 150 files and the largest is 1.5 MB.
+Free-plan limits (per Cloudflare's documentation): 500 builds a month, 20,000 files per site, 25 MiB per file. The site is about 160 files and the largest is 1.5 MB.
 
 `public/_headers` is copied into `dist/` and Cloudflare applies it: the Content-Security-Policy, security headers and long caching for hashed files.
 
@@ -41,6 +41,14 @@ SITE_URL=https://editor.example.com npm run build
 
 On Cloudflare and Vercel, add it as a build environment variable. The link-preview image is `public/og-image.png`; `npm run screenshots` and `node scripts/promo.mjs` regenerate it.
 
-## After a release
+## Sync across devices
+
+Sync works without a server, but Google needs a free OAuth client ID for each copy of the site. Create one as [docs/sync.md](sync.md) describes, with your site's address as the authorized origin and `https://your.domain/oauth.html` as the redirect URI. Then set `MDE_GOOGLE_CLIENT_ID` as a build environment variable and redeploy. Without it, people can still paste a client ID into the Sync dialog on each device.
+
+## The Claude Desktop extension
+
+`npm run build` also writes `dist/markdown-editor.mcpb`, which **More → Connect Claude…** offers for download. It needs no setup on the host.
+
+## After each deploy
 
 Each build gets a new service-worker cache name, so returning visitors pick up the new version the next time they open the page online, and the old cache is deleted.

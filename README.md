@@ -4,6 +4,7 @@
 
 <br>
 
+[![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2a78d6.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2a78d6.svg)](LICENSE)
 [![CI](https://github.com/harsh040506/professional-markdown-editor/actions/workflows/ci.yml/badge.svg)](https://github.com/harsh040506/professional-markdown-editor/actions/workflows/ci.yml)
 ![Runs in your Browser](https://img.shields.io/badge/runs%20in-your%20browser-1e754f.svg)
@@ -13,9 +14,9 @@
 
 **A WYSIWYG Markdown Editor that lives in a browser tab.**<br>
 Math, diagrams and tables as you type. Export to PDF, Word (with real equations) and HTML.<br>
-No account. No server. No tracking. Your files never leave your computer.
+No account. No server. No tracking. Your files stay on your devices, with optional sync through your own Google Drive.
 
-[**Try it**](https://professional-markdown-editor.vercel.app) · [Deploy your own](#deploy-your-own-free) · [Features](#what-you-get) · [Contribute](CONTRIBUTING.md)
+[**Try it**](https://professional-markdown-editor.vercel.app) · [What's new in 2.0](CHANGELOG.md) · [Deploy your own](#deploy-your-own-free) · [Features](#what-you-get) · [Contribute](CONTRIBUTING.md)
 
 <br>
 
@@ -36,11 +37,11 @@ Most Markdown tools make you pick: a split screen full of asterisks, or a polish
 | Free | ✅ | paid | ✅ | ✅ |
 | Nothing to install (runs in the browser) | ✅ | ❌ | ❌ | ✅ |
 | Works offline, installable | ✅ | ✅ | ✅ | partly |
-| Your files stay on your computer | ✅ | ✅ | ✅ | optional sync |
+| Your files stay on your computer | ✅ (sync optional) | ✅ | ✅ | optional sync |
 
 <sub>Based on each project's public description at the time of writing; tools change, so check before you decide.</sub>
 
-It is built for people who write things that have to leave the editor looking right: lecture notes with equations, reports with diagrams, documentation, anything that ends up as a PDF or a Word file.
+It is built for people who write things that have to leave the editor looking right: lecture notes with equations, reports with diagrams, documentation, anything that ends up as a PDF or a Word file. It also opens the files that sit beside your notes: plain text, Jupyter notebooks, CSV tables, data and code.
 
 ## What you get
 
@@ -132,14 +133,14 @@ Open the [live editor](https://professional-markdown-editor.vercel.app) and star
 
 ## Deploy your own, free
 
-It is a folder of static files, so any static host works. No database, no functions, no environment variables.
+It is a folder of static files, so any static host works. No database and no functions. The one optional environment variable, `MDE_GOOGLE_CLIENT_ID`, turns on sync across devices for everyone who uses your copy ([docs/sync.md](docs/sync.md)).
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fharsh040506%2Fprofessional-markdown-editor)
 
 | Host | Settings | Free-tier notes |
 |---|---|---|
 | **Vercel** | Settings come from `vercel.json` | The free Hobby plan is for non-commercial use, per Vercel's terms. |
-| **Cloudflare Pages** | Build command `npm run build`, output directory `dist` | Free plan: 500 builds a month, 20,000 files, 25 MiB per file. This site is about 150 files, the largest 1.5 MB. |
+| **Cloudflare Pages** | Build command `npm run build`, output directory `dist` | Free plan: 500 builds a month, 20,000 files, 25 MiB per file. This site is about 160 files, the largest 1.5 MB. |
 | **Anything else** | `npm run build`, then upload `dist/` | Netlify, S3 and CloudFront, nginx, a Raspberry Pi. |
 
 Security headers and caching ship in `public/_headers` (Cloudflare, Netlify) and `vercel.json`. Set `SITE_URL=https://your.domain` when building to get absolute links in social-card previews. More in [docs/deploy.md](docs/deploy.md).
@@ -156,7 +157,7 @@ npm run dev          # http://127.0.0.1:4317, rebuilds when you save a file
 ```bash
 npm run build        # the site, in dist/
 npm run preview      # serve dist/ the way a static host would
-npm test             # unit tests: round-trip, link safety, export output
+npm test             # unit tests: round-trip, file types, sync, the Claude connection, export output
 npm run test:e2e     # drives the built site in Chrome, Edge or Chromium
 ```
 
@@ -199,19 +200,22 @@ flowchart LR
     UI --> ST{Storage}
     ST --> LIB[(Library<br/>IndexedDB)]
     ST --> FLD[(Folder<br/>File System Access API)]
+    UI -. optional .-> SY[Sync<br/>Google Drive app folder]
     UI --> EX[Exporters]
     EX --> PDF[PDF<br/>print dialog]
     EX --> DOC[Word<br/>docx · OMML equations]
     EX --> HTM[HTML<br/>self-contained]
   end
   CDN[Static host<br/>Vercel · Cloudflare · any] -. serves files once .-> Browser
+  MCP[MCP server<br/>Claude Desktop · Claude Code] <--> DISK[(The same folder<br/>on your computer)]
+  FLD -. same files .- DISK
 ```
 
-The host only ever serves files. After the page has loaded there is no network traffic about your documents, and with the service worker the editor opens with no network at all.
+The host only ever serves files. After the page has loaded there is no network traffic about your documents, unless you turn on sync, and with the service worker the editor opens with no network at all. The MCP server runs on your own computer, started by Claude, and only reaches the folder you give it.
 
 - [ProseMirror](https://prosemirror.net) for the editor, [markdown-it](https://github.com/markdown-it/markdown-it) for parsing, [KaTeX](https://katex.org) for math, [Mermaid](https://mermaid.js.org) for diagrams, [highlight.js](https://highlightjs.org) for code, [docx](https://docx.js.org) for Word.
 - Plain JavaScript modules bundled by [esbuild](https://esbuild.github.io); no framework, no TypeScript build. The whole build takes about two seconds.
-- Every source file opens with a comment on its role and the rules it must keep. Start with `src/client/app/main.js` (the document lifecycle), `src/client/markdown.js` (the save format) and `src/export/` (the exporters).
+- Every source file opens with a comment on its role and the rules it must keep. Start with `src/client/app/main.js` (the document lifecycle), `src/client/markdown.js` (the save format), `src/export/` (the exporters), `src/client/sync/` (sync) and `mcp/server.mjs` (the Claude connection).
 
 ## Keyboard shortcuts
 
@@ -248,18 +252,11 @@ The app has no analytics, no cookies, no accounts and no calls home. Fonts, math
 
 ## Roadmap
 
-Ideas that fit the "no server" rule, roughly in order. Open an issue to nudge one up.
+Ideas that fit the "no server" rule, roughly in order. Open an issue to nudge one up. What has shipped is in the [changelog](CHANGELOG.md).
 
-- [x] Find and replace
-- [x] Lock: a read-only view mode
-- [x] Table of contents block and outline sidebar
-- [x] Footnotes and reference-style links
-- [x] Callouts, focus mode, copy as formatted text, recent files
 - [ ] Import from `.docx`
-- [x] Re-draw diagrams when the theme changes
-- [x] Optional sync across devices (Google Drive app folder)
-- [x] Claude connection: MCP server and Claude Desktop extension for a folder
-- [ ] Optional sync through a user-supplied Git repository
+- [ ] Optional sync through a Git repository you choose
+- [ ] Several documents open side by side in tabs
 
 ## Contributing
 

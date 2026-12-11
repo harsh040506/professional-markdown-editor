@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org).
+
+## 2.0.0 (2026-12-11)
+
+### Added
+
+- **Rename** from the document menu, with <kbd>F2</kbd>, or with the pencil in the Open dialog, in the browser library and in folder mode. Drafts, version history and the remembered export name move with the file, and other open tabs follow it.
+- **Front matter** (`---` YAML or `+++` TOML) is shown as a Properties panel and saved back exactly as written. Exports leave it out; `/properties` adds one.
+- **More file types.** Plain text (`.txt`, `.log`) is edited and saved as plain text. Jupyter notebooks, CSV and TSV tables, data files (JSON, YAML, TOML, XML) and code files open as read-only pages that export like any document, and **Convert to Markdown** turns one into a new document. Web pages (`.html`) are converted to Markdown when opened, and MDX opens as Markdown.
+- **Save back to the file you opened** in Chrome and Edge, with a check that no other program changed it in the meantime. The installed app can be chosen as the opener for every supported type.
+- **Footnotes and reference links** are kept in the form they were written. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> adds a footnote, and Word exports get real footnotes.
+- **Callouts** (GitHub's five types and Obsidian's `> [!tip]- Title`), drawn as coloured boxes in the editor and every export.
+- **Table of contents** with `[[toc]]`, kept up to date and linked in every export, and an **outline sidebar** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>).
+- **Focus mode** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>J</kbd>) and **typewriter scrolling**.
+- **Copy as formatted text**, for pasting into mail, Google Docs, Word and chat apps.
+- **Recent files** in the document menu.
+- **Changes made elsewhere are picked up** in folder mode and for files opened from the computer. With unsaved changes, you choose which version to keep.
+- **Sync across devices** through a hidden app folder in your own Google Drive, straight from the browser, with no server. Off by default. See [docs/sync.md](docs/sync.md).
+- **Claude connection:** an MCP server and a Claude Desktop extension that let Claude list, read, search, create and edit the documents in the folder you open. See [docs/claude.md](docs/claude.md).
+- The version number is shown at the bottom of the More menu.
+
+### Changed
+
+- A document's name is its file name. A new, unnamed document takes its first heading until you name it; switch that off in More.
+- `.txt` files are now saved as plain text, not rewritten as Markdown.
+- The first-run page is a short, editable tour of the editor.
+- Name rules refuse Windows device names (`con`, `nul` …), names ending in a dot or space, and parts over 255 bytes. Names are stored in Unicode NFC.
+
+## 1.0.0 (2026-11-14)
+
+First public version.
+
+- WYSIWYG Markdown editing with a slash menu and a formatting bar, saved as plain Markdown that reads back exactly as written.
+- LaTeX math (KaTeX), syntax-coloured code in 34 languages, tables, Mermaid diagrams, checklists and collapsible sections. Math pasted from web pages and chat apps stays math.
+- Export to PDF (through the browser's print dialog), Word with native equations, self-contained HTML, and Markdown.
+- Find and replace, version history, a read-only lock, drafts that survive a closed tab, light and dark themes.
+- A browser library, or folder mode for a real folder on your computer (Chromium browsers).
+- Works offline and installs as an app. No server, no account, no tracking.
