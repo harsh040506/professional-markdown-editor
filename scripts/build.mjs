@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FONT_FACES } from "../src/export/fonts.js";
+import { packMcpb } from "./pack-mcpb.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dist = path.join(root, "dist");
@@ -123,7 +124,7 @@ function buildServiceWorker(metafile) {
   };
   visit(entry);
   const files = walk(dist).map((p) => path.relative(dist, p).split(path.sep).join("/"));
-  const skip = (p) => /^(sw\.js|_headers|_redirects|robots\.txt)$/.test(p) || /\.map$/.test(p);
+  const skip = (p) => /^(sw\.js|_headers|_redirects|robots\.txt)$/.test(p) || /\.(map|mcpb)$/.test(p);
   const needed = (p) => !p.startsWith("assets/") || startup.has(p) || p.endsWith(".css");
   const precache = files.filter((p) => !skip(p) && needed(p));
   const version = createHash("sha1").update(files.join("\n")).digest("hex").slice(0, 10);
@@ -149,6 +150,8 @@ export async function build({ dev = false } = {}) {
   const result = await esbuild.build(esbuildOptions(dev));
   buildStatic();
   buildIndex(result.metafile);
+  // the Claude Desktop extension, downloadable from the site (More → Connect Claude)
+  if (!dev) await packMcpb(path.join(dist, "markdown-editor.mcpb"));
   if (!dev) buildServiceWorker(result.metafile);
   return result;
 }
