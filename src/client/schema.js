@@ -16,6 +16,9 @@
 import { Schema } from "prosemirror-model";
 import { tableNodes } from "prosemirror-tables";
 import { texFromMathElement } from "./editor/paste-math.js";
+import { calloutLabel, calloutFamily } from "../shared/md.js";
+
+export { calloutLabel, calloutFamily };
 
 // GFM tables from prosemirror-tables. Cells hold inline content only, because a GFM table cell is a
 // single line of Markdown. `align` stores the column alignment from the |:--|:-:|--:| delimiter row;
@@ -66,10 +69,41 @@ export const schema = new Schema({
       parseDOM: [1, 2, 3, 4, 5, 6].map((l) => ({ tag: "h" + l, attrs: { level: l } })),
       toDOM: (n) => ["h" + n.attrs.level, 0]
     },
+    // A quote, or a callout when `callout` is set ("> [!NOTE]" on GitHub, "> [!tip]- Title" in Obsidian):
+    // { type as written, fold "+", "-" or "", title }. Drawn as a coloured box; see calloutLabel.
     blockquote: {
+      attrs: { callout: { default: null } },
       content: "block+", group: "block", defining: true,
-      parseDOM: [{ tag: "blockquote" }],
-      toDOM: () => ["blockquote", 0]
+      parseDOM: [{ tag: "blockquote", getAttrs: (d) => (d.hasAttribute("data-callout") ? { callout: { type: d.getAttribute("data-type") || d.getAttribute("data-callout"), fold: d.getAttribute("data-fold") || "", title: d.getAttribute("data-title") || "" } } : {}) }],
+      toDOM: (n) => n.attrs.callout
+        ? ["blockquote", { class: "callout", "data-callout": calloutFamily(n.attrs.callout), "data-type": n.attrs.callout.type, "data-fold": n.attrs.callout.fold || null, "data-title": n.attrs.callout.title || null, "data-label": calloutLabel(n.attrs.callout) }, 0]
+        : ["blockquote", 0]
+    },
+    // "[[toc]]" or "[TOC]": a table of contents drawn from the document's headings (editor/toc.js keeps it
+    // current). `markup` is the marker as written.
+    toc: {
+      attrs: { markup: { default: "[[toc]]" } },
+      group: "block", atom: true, selectable: true, draggable: true,
+      parseDOM: [{ tag: "nav[data-toc]" }],
+      toDOM: () => ["nav", { class: "toc", "data-toc": "", contenteditable: "false" }]
+    },
+    // Link reference definitions ("[label]: https://…"), kept as written in a small panel, like front matter.
+    link_defs: {
+      content: "text*", marks: "", group: "block", code: true, defining: true,
+      parseDOM: [{ tag: "div.link-defs pre", preserveWhitespace: "full" }],
+      toDOM: () => ["div", { class: "link-defs" },
+        ["div", { class: "link-defs-label", contenteditable: "false" }, "Link references"],
+        ["pre", { class: "link-defs-body", spellcheck: "false" }, ["code", 0]]]
+    },
+    // A footnote: "[^label]: text". `joined`: written directly under the footnote before it, with no
+    // blank line, as it was in the file.
+    footnote_def: {
+      attrs: { label: { default: "1" }, joined: { default: false } },
+      content: "block+", group: "block", defining: true, isolating: true,
+      parseDOM: [{ tag: "div.footnote-def", contentElement: ".footnote-body", getAttrs: (d) => ({ label: d.getAttribute("data-label") || "1" }) }],
+      toDOM: (n) => ["div", { class: "footnote-def", "data-label": n.attrs.label },
+        ["span", { class: "footnote-label", contenteditable: "false" }, n.attrs.label],
+        ["div", { class: "footnote-body" }, 0]]
     },
     // "---". Wrapped in a div so the rule can have a larger click target than a 1px line.
     horizontal_rule: {
@@ -195,6 +229,13 @@ export const schema = new Schema({
       parseDOM: [{ tag: "img[src]", getAttrs: (d) => ({ src: d.getAttribute("src"), alt: d.getAttribute("alt") || "", title: d.getAttribute("title") }) }],
       toDOM: (n) => ["img", { src: n.attrs.src, alt: n.attrs.alt, title: n.attrs.title }]
     },
+    // "[^label]": a reference to a footnote, drawn as a small raised label.
+    footnote_ref: {
+      attrs: { label: { default: "1" } },
+      group: "inline", inline: true, atom: true, selectable: true,
+      parseDOM: [{ tag: "sup[data-footnote]", getAttrs: (d) => ({ label: d.getAttribute("data-footnote") || d.textContent || "1" }) }],
+      toDOM: (n) => ["sup", { class: "footnote-ref", "data-footnote": n.attrs.label }, n.attrs.label]
+    },
     // a line break inside a paragraph in the source: shown as a space, kept on save
     soft_break: {
       group: "inline", inline: true, selectable: false, leafText: () => " ",
@@ -211,8 +252,10 @@ export const schema = new Schema({
   marks: {
     // Links. Not inclusive, so typing at the end of a link does not extend it. rel=noopener noreferrer
     // keeps a page opened from a link from reaching back into the editor.
+    // `ref` and `refKind` keep a reference link's form ([text][label], [text][], [text]) so it is saved as
+    // written; a link made or edited in the editor has neither and is saved inline.
     link: {
-      attrs: { href: {}, title: { default: null } },
+      attrs: { href: {}, title: { default: null }, ref: { default: null }, refKind: { default: null } },
       inclusive: false,
       parseDOM: [{ tag: "a[href]", getAttrs: (d) => ({ href: d.getAttribute("href"), title: d.getAttribute("title") }) }],
       toDOM: (m) => ["a", { href: m.attrs.href, title: m.attrs.title, rel: "noopener noreferrer" }, 0]

@@ -117,6 +117,23 @@ const rules = [
     tr.setMeta("openMathBlock", from);
     return tr;
   }),
+  // "[!NOTE] " at the start of a quote's first paragraph: the quote becomes a callout of that type.
+  new InputRule(/^\[!([A-Za-z][\w-]*)\]([+-]?)\s$/, (state, match, start, end) => {
+    const $s = state.doc.resolve(start);
+    if ($s.parent.type !== N.paragraph || $s.depth < 2) return null;
+    const q = $s.node($s.depth - 1);
+    if (q.type !== N.blockquote || $s.index($s.depth - 1) !== 0 || q.attrs.callout) return null;
+    return state.tr.delete(start, end).setNodeMarkup($s.before($s.depth - 1), null, { ...q.attrs, callout: { type: match[1], fold: match[2], title: "" } });
+  }),
+  // "[[toc]]" alone in a top-level paragraph: a table of contents. Fires on the last "]".
+  new InputRule(/^\[\[toc\]\]$/i, (state, match, start, end) => {
+    const $s = state.doc.resolve(start);
+    if ($s.parent.type !== N.paragraph || $s.depth !== 1 || $s.parent.content.size !== match[0].length - 1) return null;
+    const from = $s.before(), to = $s.after();
+    const tr = state.tr.replaceWith(from, to, [N.toc.create({ markup: "[[toc]]" }), N.paragraph.create()]);
+    tr.setSelection(TextSelection.create(tr.doc, from + 2));
+    return tr;
+  }),
   // inline math: $x^2$ (no space after the first $ or before the last)
   new InputRule(/(^|[^$\\\w])\$([^$\s](?:[^$]*[^$\s])?)\$$/, (state, match, start, end) => {
     const $s = state.doc.resolve(start);
@@ -168,6 +185,7 @@ export function buildKeymap(app) {
     "Mod-Alt-4": C.setHeading(4), "Mod-Alt-5": C.setHeading(5), "Mod-Alt-6": C.setHeading(6),
     "Mod-Shift-7": C.toggleList(N.ordered_list), "Mod-Shift-8": C.toggleList(N.bullet_list), "Mod-Shift-9": C.toggleList(N.task_list),
     "Mod-Shift-b": C.toggleQuote, "Mod-Alt-c": C.setCodeBlock(""),
+    "Mod-Alt-n": C.insertFootnote,
     "Mod-Enter": chainCommands(C.toggleTaskAtCursor, C.exitCode),
     "Shift-Enter": chainCommands(C.exitCode, (state, dispatch) => {
       if (dispatch) dispatch(state.tr.replaceSelectionWith(N.hard_break.create()).scrollIntoView());
@@ -190,7 +208,9 @@ export function buildKeymap(app) {
     // Mod-P would print the editor's own page; the PDF export is the print that looks right
     "Mod-p": () => { app.exportAs("pdf"); return true; },
     "Mod-Shift-p": () => { app.exportAs("pdf"); return true; },
-    "Mod-/": () => { app.showShortcuts(); return true; }
+    "Mod-/": () => { app.showShortcuts(); return true; },
+    "Mod-Alt-o": () => { app.toggleOutline(); return true; },
+    "Mod-Alt-j": () => { app.toggleFocus(); return true; }
   };
   return [keymap(k), keymap(baseKeymap)];
 }
@@ -200,7 +220,7 @@ export const SHORTCUTS = [
   { group: "Text", items: [
     ["Bold", "Mod-B"], ["Italic", "Mod-I"], ["Underline", "Mod-U"], ["Strikethrough", "Mod-Shift-X"],
     ["Inline code", "Mod-E"], ["Highlight", "Mod-Shift-H"], ["Link", "Mod-K"], ["Inline equation", "Mod-Shift-E"],
-    ["Subscript", "Mod-,"], ["Superscript", "Mod-."], ["Line break", "Shift-Enter"]
+    ["Subscript", "Mod-,"], ["Superscript", "Mod-."], ["Footnote", "Mod-Alt-N"], ["Line break", "Shift-Enter"]
   ] },
   { group: "Blocks", items: [
     ["Text", "Mod-Alt-0"], ["Heading 1", "Mod-Alt-1"], ["Heading 2", "Mod-Alt-2"], ["Heading 3", "Mod-Alt-3"],
@@ -210,13 +230,13 @@ export const SHORTCUTS = [
   ] },
   { group: "Markdown as you type", items: [
     ["# Heading", "# Space"], ["Bulleted list", "- Space"], ["Numbered list", "1. Space"], ["Checklist", "[ ] Space"],
-    ["Quote", "> Space"], ["Code block", "``` Space"], ["Equation", "$$ Space"], ["Inline equation", "$x$"], ["Divider", "---"], ["Properties (front matter)", "/properties Enter"], ["Commands", "/"]
+    ["Quote", "> Space"], ["Code block", "``` Space"], ["Equation", "$$ Space"], ["Inline equation", "$x$"], ["Divider", "---"], ["Callout", "> [!NOTE] Space"], ["Table of contents", "[[toc]]"], ["Properties (front matter)", "/properties Enter"], ["Commands", "/"]
   ] },
   { group: "Find", items: [
     ["Find", "Mod-F"], ["Find and replace", "Mod-H / Mod-Alt-F"], ["Next / previous match", "Enter / Shift-Enter"],
     ["Next match (in the page)", "F3 / Mod-G"], ["Match case · whole word · regex", "Alt-C / Alt-W / Alt-R"], ["Replace all", "Mod-Enter"]
   ] },
   { group: "File", items: [
-    ["Save", "Mod-S"], ["Open", "Mod-O"], ["Rename", "F2"], ["Export PDF", "Mod-P / Mod-Shift-P"], ["Undo", "Mod-Z"], ["Redo", "Mod-Shift-Z"], ["Lock / unlock (view only)", "Mod-Shift-L"], ["Shortcuts", "Mod-/"]
+    ["Save", "Mod-S"], ["Open", "Mod-O"], ["Outline sidebar", "Mod-Alt-O"], ["Rename", "F2"], ["Export PDF", "Mod-P / Mod-Shift-P"], ["Undo", "Mod-Z"], ["Redo", "Mod-Shift-Z"], ["Lock / unlock (view only)", "Mod-Shift-L"], ["Focus mode", "Mod-Alt-J"], ["Shortcuts", "Mod-/"]
   ] }
 ];

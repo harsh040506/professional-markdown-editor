@@ -13,6 +13,12 @@
  *   <u> <sub> <sup> <mark> <kbd> …  -> the matching mark tokens (see TAG_MAP)
  *   any other HTML block            -> html_raw (kept as literal source, never rendered as HTML)
  *   --- YAML --- / +++ TOML +++     -> front_matter (only at the very top; content kept byte for byte)
+ *   [label]: https://… definitions  -> link_defs (consecutive lines in one token, kept as written), and
+ *                                      reference links keep their form in link_open.meta (ref, refKind)
+ *   [^label] and [^label]: text     -> footnote_ref (meta.label, meta.n) and footnote_def_open/close
+ *   > [!NOTE] … (GitHub alerts,     -> blockquote_open.meta.callout { type, fold, title }
+ *     Obsidian callouts)
+ *   [[toc]] or [TOC] on its own     -> toc (meta.markup)
  *
  * Round-trip contract: the editor's serializer (client/markdown.js) writes these constructs back in
  * the same form, and token metadata such as the math layout exists only so that it can. Any change
@@ -514,6 +520,216 @@ function taskRule(state) {
   }
 }
 
+/* ---------- link reference definitions, kept as written ---------- */
+// markdown-it reads "[label]: url" definitions into env.references and drops them from the tokens. The
+// editor must save them back, so each one keeps its source lines (token.content), and a core rule below
+// joins definitions on consecutive lines into one link_defs token. Continuation lines (a title on the
+// next line) lose their indentation; that is the only change the editor makes to them.
+function wrapReference(original) {
+  return function reference(state, startLine, endLine, silent) {
+    const n = state.tokens.length;
+    if (!original(state, startLine, endLine, silent)) return false;
+    if (silent) return true;
+    const t = state.tokens[n];
+    if (t && t.type === "reference_definition") {
+      const lines = [];
+      for (let l = startLine; l < state.line; l++) lines.push(state.src.slice(state.bMarks[l] + state.tShift[l], state.eMarks[l]));
+      t.content = lines.join("\n");
+    }
+    return true;
+  };
+}
+function linkDefsRule(state) {
+  const out = [];
+  for (const t of state.tokens) {
+    if (t.type !== "reference_definition") { out.push(t); continue; }
+    const prev = out[out.length - 1];
+    if (prev && prev.type === "link_defs" && prev.level === t.level && prev.map && t.map && prev.map[1] === t.map[0]) {
+      prev.content += "\n" + t.content;
+      prev.map[1] = t.map[1];
+      continue;
+    }
+    const d = new state.Token("link_defs", "", 0);
+    d.block = true; d.level = t.level; d.map = t.map ? [t.map[0], t.map[1]] : null; d.content = t.content;
+    out.push(d);
+  }
+  state.tokens = out;
+}
+/** The labels defined in link_defs text, normalised as markdown-it compares them. */
+export function definedLabels(text) {
+  const out = new Set();
+  for (const m of String(text || "").matchAll(/^[ \t]{0,3}\[((?:[^\]\\]|\\.)+)\]:/gm)) out.add(normalizeLabel(m[1]));
+  return out;
+}
+/** A link label as markdown-it compares it: whitespace collapsed, case folded. */
+export function normalizeLabel(label) { return String(label).trim().replace(/\s+/g, " ").toLowerCase().toUpperCase(); }
+
+// Reference links ([text][label], [text][], [text]) are resolved by markdown-it like any link; this
+// records which form was written, so the editor can write the same form back (client/markdown.js).
+function wrapLink(original) {
+  return function link(state, silent) {
+    const start = state.pos, n = state.tokens.length;
+    if (!original(state, silent)) return false;
+    if (silent) return true;
+    const raw = state.src.slice(start, state.pos);
+    if (raw.endsWith(")")) return true;
+    let open = null;
+    for (let i = n; i < state.tokens.length; i++) if (state.tokens[i].type === "link_open") { open = state.tokens[i]; break; }
+    if (!open) return true;
+    const full = /\]\[((?:[^\]\\]|\\.)*)\]$/.exec(raw);
+    if (full && full[1]) open.meta = { refKind: "full", ref: full[1] };
+    else if (full) open.meta = { refKind: "collapsed", ref: raw.slice(1, raw.length - 3) };
+    else open.meta = { refKind: "shortcut", ref: raw.slice(1, raw.length - 1) };
+    return true;
+  };
+}
+
+/* ---------- footnotes: [^label] and [^label]: text ---------- */
+/**
+ * A footnote definition: "[^label]: text", with following lines indented by four spaces belonging to it
+ * (more paragraphs, lists, code). Like the markdown-it-footnote plugin, so files written for GitHub,
+ * Obsidian or Pandoc read the same. The label is kept as written.
+ */
+function footnoteDef(state, startLine, endLine, silent) {
+  const start = state.bMarks[startLine] + state.tShift[startLine];
+  const max = state.eMarks[startLine];
+  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+  if (start + 4 > max || state.src.charCodeAt(start) !== 0x5b || state.src.charCodeAt(start + 1) !== 0x5e) return false;
+  let pos = start + 2;
+  for (; pos < max; pos++) {
+    const c = state.src.charCodeAt(pos);
+    if (c === 0x20 || c === 0x09 || c === 0x5b) return false;
+    if (c === 0x5d) break;
+  }
+  if (pos === start + 2 || pos + 1 >= max || state.src.charCodeAt(pos + 1) !== 0x3a) return false;
+  if (silent) return true;
+  const label = state.src.slice(start + 2, pos);
+  pos += 2;
+  const open = state.push("footnote_def_open", "", 1);
+  open.meta = { label };
+  open.map = [startLine, startLine];
+  const oldBMark = state.bMarks[startLine], oldTShift = state.tShift[startLine], oldSCount = state.sCount[startLine], oldParent = state.parentType;
+  const afterColon = pos;
+  const initial = state.sCount[startLine] + pos - (state.bMarks[startLine] + state.tShift[startLine]);
+  let offset = initial;
+  while (pos < max) {
+    const c = state.src.charCodeAt(pos);
+    if (c === 0x09) offset += 4 - (offset % 4); else if (c === 0x20) offset++; else break;
+    pos++;
+  }
+  state.tShift[startLine] = pos - afterColon;
+  state.sCount[startLine] = offset - initial;
+  state.bMarks[startLine] = afterColon;
+  state.blkIndent += 4;
+  state.parentType = "footnote";
+  if (state.sCount[startLine] < state.blkIndent) state.sCount[startLine] += state.blkIndent;
+  state.md.block.tokenize(state, startLine, endLine, true);
+  state.parentType = oldParent;
+  state.blkIndent -= 4;
+  state.tShift[startLine] = oldTShift; state.sCount[startLine] = oldSCount; state.bMarks[startLine] = oldBMark;
+  open.map[1] = state.line;
+  state.push("footnote_def_close", "", -1);
+  (state.env.footnoteLabels || (state.env.footnoteLabels = new Set())).add(label);
+  return true;
+}
+// "[^label]" in text, when a definition with that label exists somewhere in the document.
+function footnoteRef(state, silent) {
+  const src = state.src, start = state.pos, max = state.posMax;
+  if (start + 3 > max || src.charCodeAt(start) !== 0x5b || src.charCodeAt(start + 1) !== 0x5e) return false;
+  let pos = start + 2;
+  for (; pos < max; pos++) {
+    const c = src.charCodeAt(pos);
+    if (c === 0x20 || c === 0x0a || c === 0x09 || c === 0x5b) return false;
+    if (c === 0x5d) break;
+  }
+  if (pos === start + 2 || pos >= max) return false;
+  const label = src.slice(start + 2, pos);
+  if (!state.env.footnoteLabels || !state.env.footnoteLabels.has(label)) return false;
+  if (!silent) state.push("footnote_ref", "", 0).meta = { label };
+  state.pos = pos + 1;
+  return true;
+}
+// Numbers footnotes in the order they are first referred to (as GitHub and Word do); definitions that
+// are never referred to come after. Sets meta.n on every footnote_ref and footnote_def_open, and marks a
+// definition that follows the one before it with no blank line (meta.joined), so it is saved that way.
+function footnoteNumbers(state) {
+  const numbers = new Map();
+  const walk = (tokens) => { for (const t of tokens) { if (t.type === "footnote_ref" && !numbers.has(t.meta.label)) numbers.set(t.meta.label, numbers.size + 1); if (t.children) walk(t.children); } };
+  walk(state.tokens);
+  let lastClose = null;
+  for (let i = 0; i < state.tokens.length; i++) {
+    const t = state.tokens[i];
+    if (t.type === "footnote_def_open") {
+      if (!numbers.has(t.meta.label)) numbers.set(t.meta.label, numbers.size + 1);
+      if (lastClose && lastClose.idx === i - 1 && lastClose.end === t.map[0] && !/^[ \t]*$/.test(lineAt(state.src, t.map[0] - 1))) t.meta.joined = true;
+    }
+    if (t.type === "footnote_def_close") {
+      let k = i - 1, depth = 0;
+      for (; k >= 0; k--) { const x = state.tokens[k]; if (x.type === "footnote_def_close") depth++; else if (x.type === "footnote_def_open") { if (!depth) break; depth--; } }
+      lastClose = { idx: i, end: state.tokens[k] && state.tokens[k].map ? state.tokens[k].map[1] : -1 };
+    }
+  }
+  const set = (tokens) => { for (const t of tokens) { if (t.type === "footnote_ref" || t.type === "footnote_def_open") t.meta.n = numbers.get(t.meta.label); if (t.children) set(t.children); } };
+  set(state.tokens);
+}
+function lineAt(src, n) {
+  let pos = 0;
+  for (let i = 0; i < n; i++) { const nl = src.indexOf("\n", pos); if (nl < 0) return ""; pos = nl + 1; }
+  const nl = src.indexOf("\n", pos);
+  return src.slice(pos, nl < 0 ? src.length : nl);
+}
+
+/* ---------- callouts: > [!NOTE] ---------- */
+// GitHub alerts ("> [!NOTE]", TIP, IMPORTANT, WARNING, CAUTION) and Obsidian callouts (any word, an
+// optional + or - for folding, and an optional title after the marker). The marker line is removed from
+// the quote's text and kept on the token (meta.callout), so it is drawn as a coloured box and written back
+// exactly. Runs before inline parsing, on the quote's first paragraph.
+const CALLOUT_RE = /^\[!([A-Za-z][\w-]*)\]([+-]?)(?:[ \t]+([^\n]*))?[ \t]*(?:\n|$)/;
+function calloutRule(state) {
+  const toks = state.tokens;
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].type !== "blockquote_open") continue;
+    const p = toks[i + 1], inl = toks[i + 2];
+    if (!p || p.type !== "paragraph_open" || !inl || inl.type !== "inline") continue;
+    const m = CALLOUT_RE.exec(inl.content);
+    if (!m) continue;
+    toks[i].meta = { callout: { type: m[1], fold: m[2], title: (m[3] || "").trim() } };
+    inl.content = inl.content.slice(m[0].length);
+    if (!inl.content.trim()) toks.splice(i + 1, 3); // only the marker: the quote's text starts on the next paragraph
+  }
+}
+
+// The heading of a callout box: its title, or its type in words ("NOTE" -> "Note"). Shared by the editor
+// and the exports so they always agree.
+export function calloutLabel(c) {
+  if (!c) return "";
+  if (c.title) return c.title;
+  const t = String(c.type || "note");
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+}
+
+// Colour family for a callout type: GitHub's five, plus Obsidian's names mapped onto them.
+const CALLOUT_FAMILY = { note: "note", info: "note", todo: "note", abstract: "note", summary: "note", tldr: "note",
+  tip: "tip", hint: "tip", success: "tip", check: "tip", done: "tip",
+  important: "important", question: "important", help: "important", faq: "important", example: "important", quote: "important", cite: "important",
+  warning: "warning", attention: "warning",
+  caution: "caution", danger: "caution", error: "caution", failure: "caution", fail: "caution", missing: "caution", bug: "caution" };
+export function calloutFamily(c) { return CALLOUT_FAMILY[String((c && c.type) || "").toLowerCase()] || "note"; }
+
+/* ---------- [[toc]]: a table of contents built from the headings ---------- */
+const TOC_RE = /^(\[\[toc\]\]|\[TOC\])$/i;
+function tocRule(state) {
+  const toks = state.tokens;
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].type !== "paragraph_open" || toks[i].level !== 0) continue;
+    const inl = toks[i + 1];
+    if (!inl || inl.type !== "inline" || !TOC_RE.test(inl.content.trim())) continue;
+    const t = new state.Token("toc", "", 0);
+    t.block = true; t.markup = inl.content.trim(); t.map = toks[i].map;
+    toks.splice(i, 3, t);
+  }
+}
+
 /* ---------- inline HTML: a few tags become marks, the rest is literal text ---------- */
 // Inline HTML tags that map to editor marks. Any other tag (and any tag that is self-closing or never
 // closed) stays literal text, so unknown or unsafe HTML is shown, never interpreted.
@@ -592,6 +808,15 @@ export function createMarkdown() {
   md.core.ruler.after("inline", "tasks", taskRule);
   md.core.ruler.after("tasks", "html_inline_map", htmlInlineRule);
   md.core.ruler.after("html_inline_map", "html_block_raw", htmlBlockRule);
+  md.block.ruler.at("reference", wrapReference(md.block.ruler.__rules__.find((r) => r.name === "reference").fn));
+  md.block.ruler.before("reference", "footnote_def", footnoteDef, { alt: ["paragraph", "reference"] });
+  md.core.ruler.before("strip_references", "link_defs", linkDefsRule);
+  md.core.ruler.after("link_defs", "callouts", calloutRule);
+  md.core.ruler.after("callouts", "toc", tocRule);
+  md.core.ruler.after("html_block_raw", "footnote_numbers", footnoteNumbers);
+  md.inline.ruler.at("link", wrapLink(md.inline.ruler.__rules__.find((r) => r.name === "link").fn));
+  md.inline.ruler.before("link", "footnote_ref", footnoteRef);
+  md.renderer.rules.link_defs = () => "";
   return md;
 }
 

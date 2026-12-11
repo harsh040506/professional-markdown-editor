@@ -33,6 +33,11 @@ export class LibraryBackend {
     return { path: rec.path, content: rec.content, mtime: rec.mtime };
   }
 
+  // The file's date (mtime), or null when it does not exist.
+  async stat(path) {
+    try { const rec = await run(["files"], "readonly", (f) => wrap(f.get(path))); return rec ? rec.mtime : null; } catch { return null; }
+  }
+
   async write(path, content, baseMtime, force = false) {
     const p = checkDocPath(path);
     if (typeof content !== "string") throw fail(400, "Missing content");

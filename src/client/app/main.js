@@ -53,6 +53,7 @@ import { checkDocPath, MAX_FILE, samePathIgnoringCase, freePath } from "../stora
 import { getMeta, setMeta } from "../storage/idb.js";
 import { frontMatterFields } from "../../shared/md.js";
 import { openFind } from "../editor/find-plugin.js";
+import { createOutline } from "./outline.js";
 import { redrawDiagrams } from "../editor/nodeviews.js";
 
 const N = schema.nodes;
@@ -60,7 +61,9 @@ const REPO_URL = "https://github.com/harsh040506/professional-markdown-editor";
 
 // Editor preferences. Defaults first, then whatever was saved, so new settings get a default.
 // headingNames: an untitled document that was never given a name shows (and is saved under) its first heading.
-const settings = Object.assign({ theme: "system", headingFont: "serif", textFont: "sans", wide: false, spellcheck: true, locked: false, headingNames: true }, load("settings", {}));
+// focus: dim everything but the block being written; typewriter: keep the cursor's line mid-window;
+// outline: show the outline sidebar.
+const settings = Object.assign({ theme: "system", headingFont: "serif", textFont: "sans", wide: false, spellcheck: true, locked: false, headingNames: true, focus: false, typewriter: false, outline: false }, load("settings", {}));
 function saveSettings() { saveLocal("settings", settings); }
 
 const doc = {
@@ -107,6 +110,8 @@ function applyDocSettings() {
   view.dom.dataset.headingFont = settings.headingFont;
   view.dom.dataset.textFont = settings.textFont;
   view.dom.setAttribute("spellcheck", String(!!settings.spellcheck));
+  view.dom.toggleAttribute("data-focus", !!settings.focus);
+  app.typewriter = !!settings.typewriter; // read by editor/focus-plugin.js
   updateLarge();
 }
 // On very long documents (1500+ top-level blocks) data-large turns on content-visibility: auto for each
@@ -237,9 +242,10 @@ app.onDocChange = () => {
   if (view.state.doc.childCount > 1400 && view.state.doc.childCount < 1600) updateLarge();
   updateCount();
   updateUndo();
+  outline.refresh();
 };
 // Called after every selection change: the word count shows how much is selected.
-app.onSelectionChange = () => updateCount();
+app.onSelectionChange = () => { updateCount(); outline.mark(); };
 
 // Enables or disables the toolbar's undo/redo buttons.
 function updateUndo() {
@@ -320,6 +326,8 @@ function setDocument(markdown, meta) {
   doc.dirty = normal !== doc.savedMarkdown;
   refreshTitle(); updateCount(); updateUndo();
   saveLocal("last", { path: doc.path, store: store.id });
+  if (doc.path) rememberRecent(doc.path);
+  outline.refresh();
   $("#scroller").scrollTop = 0;
   view.focus();
   view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)).setMeta("pointer", true));
@@ -532,6 +540,7 @@ async function writeDoc(opts) {
     doc.dirty = docText() !== md;
     writeDraft();
     saveLocal("last", { path, store: store.id }); // so a reload reopens this document
+    filesChannel && filesChannel.postMessage({ type: "saved", store: store.id, path, mtime: r.mtime });
     refreshTitle();
     t.update("Saved " + path, "success", 1600);
     store.requestPersistence();
@@ -729,6 +738,130 @@ app.exportAs = (format) => {
 // Where the export dialog remembers a custom file name for this document (only for saved documents).
 const exportNameKey = () => (doc.path ? store.id + ":" + doc.path : null);
 
+/* ---------- writing tools: outline, focus, typewriter, rich copy ---------- */
+const outline = createOutline({ getView: () => view, onClose: () => app.toggleOutline(false) });
+app.toggleOutline = (on = !settings.outline) => {
+  settings.outline = !!on; saveSettings();
+  outline.setOpen(settings.outline);
+};
+app.toggleFocus = (on = !settings.focus) => {
+  settings.focus = !!on; saveSettings(); applyDocSettings();
+  toast(settings.focus ? "Focus mode on: everything but the paragraph you are writing is dimmed." : "Focus mode off");
+};
+app.toggleTypewriter = (on = !settings.typewriter) => { settings.typewriter = !!on; saveSettings(); applyDocSettings(); };
+
+/**
+ * Copies the selection, or the whole document when nothing is selected, as formatted text (HTML) with
+ * the Markdown as the plain-text version, so it pastes formatted into mail, Google Docs, Word or chat and
+ * as Markdown into a code editor. A plain-text file is copied as text.
+ */
+app.copyRich = async () => {
+  const sel = view.state.selection;
+  const whole = sel.empty;
+  if (doc.mode === "text") {
+    const text = whole ? docText() : view.state.doc.textBetween(sel.from, sel.to, "\n");
+    try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { toast("Your browser did not allow copying. Select the text and press " + MOD + "+C.", { kind: "error" }); }
+    return;
+  }
+  const markdown = whole ? docText() : serializeMarkdown(view.state.doc.cut(sel.from, sel.to));
+  if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) {
+    toast("This browser cannot copy formatted text. Select the text and press " + MOD + "+C.", { kind: "error" });
+    return;
+  }
+  try {
+    // the HTML is built while the clipboard write is pending, so Safari still counts the click
+    const html = import("../../export/browser.js").then((m) => m.clipboardHtml({ markdown, docPath: doc.path }))
+      .then((body) => new Blob([body], { type: "text/html" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/html": html, "text/plain": new Blob([markdown], { type: "text/plain" }) })]);
+    toast(whole ? "Copied the document as formatted text" : "Copied as formatted text", { kind: "success" });
+  } catch (e) { toast("Could not copy: " + (e && e.message || e), { kind: "error", timeout: 6000 }); }
+};
+
+/* ---------- recent files ---------- */
+// The last documents opened, newest first, per storage (a folder's files only open while it is the one
+// in use). Kept in localStorage; at most 12.
+const RECENT_MAX = 12;
+function recentList() { const r = load("recent", []); return Array.isArray(r) ? r : []; }
+function rememberRecent(path) {
+  const list = recentList().filter((r) => !(r.store === store.id && r.path === path));
+  list.unshift({ store: store.id, path, at: Date.now() });
+  saveLocal("recent", list.slice(0, RECENT_MAX));
+}
+function forgetRecent(path, renamedTo) {
+  const list = recentList().map((r) => (r.store === store.id && r.path === path ? (renamedTo ? { ...r, path: renamedTo } : null) : r)).filter(Boolean);
+  saveLocal("recent", list);
+}
+// Menu items for the document menu: recent files in this storage, without the open one.
+function recentItems() {
+  return recentList().filter((r) => r.store === store.id && r.path !== doc.path).slice(0, 6).map((r) => ({
+    label: r.path.split("/").pop(), hint: r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/")) : "", icon: formatOf(r.path) && formatOf(r.path).mode !== "markdown" ? "File" : "Markdown",
+    indent: true, run: () => app.openPath(r.path)
+  }));
+}
+
+/* ---------- changes made outside the editor ---------- */
+// A file open from a folder on this computer (or the file it was opened from) can be changed by another
+// program, a sync client or git. Every few seconds while the tab is visible, and when the window regains
+// focus, the file's date is compared with the one it had when loaded. A file without unsaved changes is
+// reloaded in place (one undoable change, so Undo brings the previous text back); with unsaved changes
+// the user chooses which version to keep. Library files can only change in another tab of this editor,
+// which says so through filesChannel.
+let watching = false, outsideAsked = null;
+async function outsideMtime() {
+  if (doc.handle && !doc.path) {
+    if (doc.handle.queryPermission && (await doc.handle.queryPermission({ mode: "read" })) !== "granted") return null;
+    return (await doc.handle.getFile()).lastModified;
+  }
+  if (doc.path && store.backend.stat) return store.backend.stat(doc.path);
+  return null;
+}
+async function readOutside() {
+  if (doc.handle && !doc.path) { const f = await doc.handle.getFile(); return { content: await f.text(), mtime: f.lastModified }; }
+  const f = await store.read(doc.path); return { content: f.content, mtime: f.mtime };
+}
+async function checkOutside() {
+  if (watching || saving || document.visibilityState !== "visible" || doc.mtime == null || (!doc.path && !doc.handle)) return;
+  watching = true;
+  const gen = docGen;
+  try {
+    const mtime = await outsideMtime();
+    if (mtime == null || mtime === doc.mtime || mtime === outsideAsked || gen !== docGen || saving) return;
+    const f = await readOutside();
+    if (gen !== docGen || saving) return;
+    const theirs = doc.mode === "markdown" ? serializeMarkdown(parseMarkdown(f.content)) : f.content;
+    if (theirs === doc.savedMarkdown || f.content === doc.savedMarkdown) { doc.mtime = f.mtime; return; } // only touched
+    if (!doc.dirty) { loadOutside(f); toast("“" + doc.name + "” was changed outside the editor and has been reloaded.", { action: { label: "Undo", run: () => { undo(view.state, view.dispatch); } } }); return; }
+    outsideAsked = f.mtime;
+    toast("“" + doc.name + "” was changed outside the editor. You have unsaved changes here.", {
+      timeout: 0,
+      action: { label: "Choose…", run: async () => {
+        if (gen !== docGen) return;
+        const useFile = await confirmDialog({ title: "Which version do you want?", message: "The file was changed by another program since you opened it, and you have unsaved changes here. Load the file's version (your text stays one Undo away), or keep yours: saving then asks before writing over the file.", confirm: "Load the file's version" });
+        if (useFile && gen === docGen) loadOutside(await readOutside());
+      } }
+    });
+  } catch { /* the file may be mid-write, moved or deleted: try again next time */ }
+  finally { watching = false; }
+}
+// Puts the file's new text in the editor as one undoable change and makes it the saved baseline.
+function loadOutside(f) {
+  if (doc.mode === "view") { openContent(f.content, { path: doc.path, name: doc.name, mtime: f.mtime, handle: doc.handle, named: doc.named }); return; }
+  const top = $("#scroller").scrollTop;
+  const sel = view.state.selection.from;
+  const content = contentFor(doc.mode === "text" ? f.content.replace(/\r\n?/g, "\n") : f.content);
+  const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, content).setMeta("lockBypass", true);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(sel, tr.doc.content.size))));
+  view.dispatch(tr);
+  $("#scroller").scrollTop = top;
+  doc.mtime = f.mtime; outsideAsked = null;
+  doc.savedMarkdown = docText(); doc.dirty = false;
+  refreshTitle(); storeDraft();
+}
+// polled only for files on this computer; a library file is checked when another tab says it saved it
+const onDisk = () => store.kind === "folder" || (!!doc.handle && !doc.path);
+setInterval(() => { if (onDisk()) checkOutside(); }, 4000);
+window.addEventListener("focus", () => setTimeout(() => { if (onDisk()) checkOutside(); }, 150));
+
 /* ---------- rename ---------- */
 // Other tabs of the editor hear about renames, so a tab that has the renamed file open follows it to its
 // new name instead of saving the old name back.
@@ -744,6 +877,7 @@ function moveLocalKeys(from, to) {
 }
 // Updates the open document after its file was renamed (here or in another tab).
 function followRename(from, to, mtime) {
+  forgetRecent(from, to);
   if (doc.path !== from) return false;
   doc.path = to; doc.name = to.split("/").pop(); doc.named = false;
   if (mtime != null) doc.mtime = mtime;
@@ -875,6 +1009,7 @@ app.openLocalFile = async () => {
 // A document was deleted from the Open dialog: if it is the open one, it becomes an untitled draft.
 app.onFileRenamed = (from, to) => followRename(from, to);
 app.onFileRemoved = (path) => {
+  forgetRecent(path);
   if (doc.path !== path) { saveLocal("draft:" + store.id + ":" + path, null); return; } // its draft goes with it
   saveLocal(draftKey(), null);
   doc.path = null; doc.mtime = null; setCurrentFile(null);
@@ -915,7 +1050,8 @@ function buildToolbar() {
     svg("File", 16), h("span", { class: "tb-doc-title", id: "doc-title-text" }, "Untitled"), chevron());
   titleBtn.addEventListener("mousedown", (e) => e.preventDefault());
   titleBtn.addEventListener("click", () => {
-    const outline = outlineItems();
+    const outlineMenu = outlineItems();
+    const recent = recentItems();
     menuFromButton(titleBtn, [
       { label: "New document", icon: "New", run: () => app.newDoc() },
       { label: "Open…", icon: "Folder", kbd: "Mod-O", run: () => app.openFiles() },
@@ -933,8 +1069,12 @@ function buildToolbar() {
       { label: doc.mode === "text" ? "Download " + doc.name : "Download as Markdown", icon: "Markdown", run: () => app.exportAs("md") },
       { label: "Version history…", icon: "History", disabled: !doc.path, run: () => app.showHistory() },
       { type: "sep" },
+      { label: "Copy as formatted text", icon: "CopyRich", run: () => app.copyRich() },
       { label: "Find and replace…", icon: "Search", kbd: "Mod-F", run: () => openFind(view, { replace: true }) },
-      ...(outline.length ? [{ type: "sep" }, { type: "header", label: "Outline" }, ...outline] : [])
+      ...(recent.length ? [{ type: "sep" }, { type: "header", label: "Recent" }, ...recent] : []),
+      { type: "sep" },
+      { label: settings.outline ? "Hide outline sidebar" : "Show outline sidebar", icon: "Sidebar", kbd: "Mod-Alt-O", run: () => app.toggleOutline() },
+      ...(outlineMenu.length ? [{ type: "header", label: "Outline" }, ...outlineMenu] : [])
     ], { className: "menu-scroll doc-menu", width: 300 });
   });
 
@@ -1010,6 +1150,10 @@ function buildToolbar() {
       { label: "Dark", icon: "Moon", indent: true, checked: settings.theme === "dark", run: () => setTheme("dark") },
       { type: "sep" },
       { label: "Spell check", icon: "Check", checked: !!settings.spellcheck, run: () => { settings.spellcheck = !settings.spellcheck; saveSettings(); applyDocSettings(); } },
+      { label: "Focus mode", icon: "Focus", kbd: "Mod-Alt-J", checked: !!settings.focus, run: () => app.toggleFocus() },
+      { label: "Typewriter scrolling", icon: "Text", checked: !!settings.typewriter, run: () => app.toggleTypewriter() },
+      { label: "Outline sidebar", icon: "Sidebar", kbd: "Mod-Alt-O", checked: !!settings.outline, run: () => app.toggleOutline() },
+      { type: "sep" },
       { label: "Name new documents from their first heading", icon: "H1", checked: !!settings.headingNames, run: () => { settings.headingNames = !settings.headingNames; saveSettings(); refreshTitle(); } },
       { label: "Keyboard shortcuts", icon: "Keyboard", kbd: "Mod-/", run: () => app.showShortcuts() },
       { type: "sep" },
@@ -1124,6 +1268,7 @@ function setupContextMenu() {
       ] : []),
       ...(locked ? [] : [{ label: "Cut", icon: "Copy", kbd: "Mod-X", disabled: !hasSel, run: run(() => document.execCommand("cut")) }]),
       { label: "Copy", icon: "Copy", kbd: "Mod-C", disabled: !hasSel, run: run(() => document.execCommand("copy")) },
+      { label: hasSel ? "Copy as formatted text" : "Copy document as formatted text", icon: "CopyRich", run: () => app.copyRich() },
       ...(locked ? [] : [
         { label: "Paste", icon: "Import", kbd: "Mod-V", run: () => paste(false) },
         { label: "Paste as plain text", icon: "Text", kbd: "Mod-Shift-V", run: () => paste(true) }
@@ -1162,6 +1307,8 @@ export async function boot() {
   window.__editor = { view, app, store, FolderBackend, LibraryBackend, getMarkdown: () => getMarkdown(view) };
   applyDocSettings();
   applyLock();
+  document.body.append(outline.el);
+  outline.setOpen(!!settings.outline);
   setupDrop();
   setupContextMenu();
   // App shortcuts that must work while focus is outside the editor (toolbar, body, the find panel)
@@ -1205,6 +1352,7 @@ export async function boot() {
   if (filesChannel) filesChannel.onmessage = (e) => {
     const m = e.data || {};
     // the other tab's text is only up to date with the renamed file if it was based on the same version
+    if (m.type === "saved" && m.store === store.id && m.path === doc.path && m.mtime !== doc.mtime) checkOutside();
     if (m.type === "renamed" && m.store === store.id && followRename(m.from, m.to, m.fromMtime != null && doc.mtime === m.fromMtime ? m.mtime : undefined)) toast("This document was renamed to “" + m.to + "” in another tab.");
   };
   // Drafts cleared by earlier versions were stored as "null"; remove those leftovers.
