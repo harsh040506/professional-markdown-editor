@@ -55,6 +55,8 @@ import { frontMatterFields } from "../../shared/md.js";
 import { openFind } from "../editor/find-plugin.js";
 import { createOutline } from "./outline.js";
 import { redrawDiagrams } from "../editor/nodeviews.js";
+import { createSync } from "../sync/sync.js";
+import { openSyncDialog, summary as syncSummary } from "./sync-panel.js";
 
 const N = schema.nodes;
 const REPO_URL = "https://github.com/harsh040506/professional-markdown-editor";
@@ -738,6 +740,32 @@ app.exportAs = (format) => {
 // Where the export dialog remembers a custom file name for this document (only for saved documents).
 const exportNameKey = () => (doc.path ? store.id + ":" + doc.path : null);
 
+/* ---------- sync across devices (sync/, docs/sync.md) ---------- */
+// Created at boot. Documents sync changed reach the open one through filesChannel like a save in another
+// tab; a deletion from another device turns the open document into an untitled draft, as a local one does.
+let sync = null;
+function startSync() {
+  sync = createSync({
+    onChanged: (c) => {
+      if (c.type === "removed" && store.kind === "library") {
+        if (c.path === doc.path) toast("“" + c.path + "” was deleted on another device. It stays open here as an unsaved draft.", { timeout: 7000 });
+        app.onFileRemoved(c.path);
+      }
+    },
+    onNeedsSignIn: () => toast("Sync is paused until you sign in to Google again.", { timeout: 15000, action: { label: "Sign in", run: () => app.syncNow() } }),
+    onConflicts: (list) => toast(list.length === 1
+      ? "“" + list[0].path + "” was changed on two devices. The other device's version is saved as “" + list[0].copy + "”."
+      : list.length + " documents were changed on two devices. The other versions are saved beside them, marked “(other device)”.", { timeout: 12000 })
+  });
+}
+app.openSync = () => openSyncDialog(sync, { guideUrl: REPO_URL + "/blob/main/docs/sync.md" });
+app.syncNow = async () => {
+  if (!sync || !sync.status().on) return app.openSync();
+  const t = toast("Syncing…", { kind: "busy", timeout: 0 });
+  try { const out = await sync.syncNow({ interactive: true }); t.update("Synced. " + syncSummary(out || {}), "success", 4000); }
+  catch (e) { t.update(e.message, "error", 6000); }
+};
+
 /* ---------- writing tools: outline, focus, typewriter, rich copy ---------- */
 const outline = createOutline({ getView: () => view, onClose: () => app.toggleOutline(false) });
 app.toggleOutline = (on = !settings.outline) => {
@@ -1154,6 +1182,9 @@ function buildToolbar() {
       { label: "Typewriter scrolling", icon: "Text", checked: !!settings.typewriter, run: () => app.toggleTypewriter() },
       { label: "Outline sidebar", icon: "Sidebar", kbd: "Mod-Alt-O", checked: !!settings.outline, run: () => app.toggleOutline() },
       { type: "sep" },
+      { label: (sync && sync.status().on) ? "Sync now" : "Sync across devices…", icon: "Sync", run: () => app.syncNow() },
+      ...((sync && sync.status().on) ? [{ label: "Sync settings…", icon: "Sync", indent: true, run: () => app.openSync() }] : []),
+      { type: "sep" },
       { label: "Name new documents from their first heading", icon: "H1", checked: !!settings.headingNames, run: () => { settings.headingNames = !settings.headingNames; saveSettings(); refreshTitle(); } },
       { label: "Keyboard shortcuts", icon: "Keyboard", kbd: "Mod-/", run: () => app.showShortcuts() },
       { type: "sep" },
@@ -1309,6 +1340,7 @@ export async function boot() {
   applyLock();
   document.body.append(outline.el);
   outline.setOpen(!!settings.outline);
+  startSync();
   setupDrop();
   setupContextMenu();
   // App shortcuts that must work while focus is outside the editor (toolbar, body, the find panel)

@@ -12,7 +12,8 @@ import { FolderBackend } from "./folder.js";
 import { getMeta, setMeta, delMeta } from "./idb.js";
 import { fail } from "./common.js";
 
-const library = new LibraryBackend();
+// The browser library, whatever is active: sync (sync/) works on it even while a folder is open.
+export const library = new LibraryBackend();
 let backend = library;
 
 export const folderSupported = () => typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";

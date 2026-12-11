@@ -57,6 +57,8 @@ const esbuildOptions = (dev) => ({
   assetNames: "assets/[name]-[hash]",
   loader: { ".woff2": "file", ".woff": "file", ".ttf": "file" },
   legalComments: "none",
+  // Google sign-in for sync (docs/sync.md): a client ID set here is used on every device without pasting it.
+  define: { __GOOGLE_CLIENT_ID__: JSON.stringify((process.env.MDE_GOOGLE_CLIENT_ID || "").trim()) },
   metafile: true,
   logLevel: dev ? "info" : "warning"
 });

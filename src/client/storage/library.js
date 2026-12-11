@@ -56,13 +56,17 @@ export class LibraryBackend {
     } catch (e) { throw friendly(e); }
   }
 
-  async remove(path) {
+  // Called after a deletion or rename made in the app (not by sync), so sync can send it to other devices.
+  onChange = null;
+
+  async remove(path, { fromSync = false } = {}) {
     try {
       await run(["files", "versions"], "readwrite", async (files, versions) => {
         await wrap(files.delete(path));
         await dropVersions(versions, SCOPE(path));
       });
     } catch (e) { throw friendly(e); }
+    if (!fromSync && this.onChange) this.onChange({ type: "removed", path });
   }
 
   /**
@@ -72,7 +76,7 @@ export class LibraryBackend {
    * the folder changes, see relocateImages in app/main.js).
    * @returns {Promise<{path: string, mtime: number}>}
    */
-  async rename(from, to) {
+  async rename(from, to, { fromSync = false } = {}) {
     const a = checkDocPath(from), b = checkDocPath(to);
     if (a === b) return this.read(a).then((f) => ({ path: f.path, mtime: f.mtime }));
     try {
@@ -87,7 +91,7 @@ export class LibraryBackend {
         await wrap(files.delete(a));
         await moveVersions(versions, SCOPE(a), SCOPE(b));
         return { path: b, mtime: rec.mtime };
-      });
+      }).then((r) => { if (!fromSync && this.onChange) this.onChange({ type: "renamed", from: a, to: b }); return r; });
     } catch (e) { throw friendly(e); }
   }
 
@@ -111,5 +115,13 @@ export class LibraryBackend {
   async readAsset(path) {
     const rec = await run(["assets"], "readonly", (a) => wrap(a.get(path)));
     return rec ? rec.blob : null;
+  }
+
+  // For sync: every stored image's path, and storing one under the path it has on another device.
+  listAssets() { return run(["assets"], "readonly", (a) => wrap(a.getAllKeys())); }
+  async writeAsset(path, blob) {
+    if (!/(^|\/)assets\/[^/]+$/.test(path) || path.split("/").some((p) => !p || p === "." || p === "..")) throw fail(400, "Not an image path");
+    if (blob.size > MAX_ASSET) throw fail(413, "Images can be at most 25 MB");
+    try { await run(["assets"], "readwrite", (a) => wrap(a.put({ path, blob }))); } catch (e) { throw friendly(e); }
   }
 }
