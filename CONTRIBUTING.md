@@ -4,7 +4,7 @@ Thanks for helping. This is a small project with one rule that shapes most decis
 
 ## Set up
 
-You need Node 20.11 or newer (22 recommended; see `.nvmrc`).
+You need Node 22.12 or newer (see `.nvmrc`).
 
 ```bash
 git clone https://github.com/harsh040506/professional-markdown-editor

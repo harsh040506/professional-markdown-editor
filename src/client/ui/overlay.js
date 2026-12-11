@@ -351,10 +351,24 @@ export function toast(message, { kind = "info", timeout = 2600, action = null } 
       t.querySelector(".toast-text").textContent = msg;
       const ic = t.querySelector(".toast-icon");
       const icon = k === "error" ? svg("Warning", 16) : k === "success" ? svg("Check", 16) : k === "busy" ? svg("Spinner", 16) : null;
-      if (ic) { if (icon) { ic.replaceChildren(icon); ic.className = "toast-icon" + (k === "busy" ? " spin" : ""); } else ic.remove(); }
+      if (ic && !icon) ic.remove();
+      else if (icon) {
+        const box = ic || t.insertBefore(h("span"), t.firstChild);
+        box.replaceChildren(icon);
+        box.className = "toast-icon" + (k === "busy" ? " spin" : "");
+      }
       clearTimeout(timer); if (ms) timer = setTimeout(dismiss, ms);
     }
   };
+}
+
+/**
+ * Copies plain text and says so. The Clipboard API needs a secure context and the page's permission;
+ * when the browser refuses, the person is told how to copy by hand instead of nothing happening.
+ */
+export async function copyText(text, done = "Copied") {
+  try { await navigator.clipboard.writeText(text); toast(done); return true; }
+  catch { toast("Your browser did not allow copying. Select the text and copy it by hand.", { kind: "error", timeout: 5000 }); return false; }
 }
 
 /* ---------- modal dialogs ---------- */

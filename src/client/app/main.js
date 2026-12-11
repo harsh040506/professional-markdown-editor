@@ -1215,6 +1215,9 @@ function buildToolbar() {
     ], { align: "end", width: 250 });
   });
 
+  // buttons that open a menu say so to screen readers (aria-expanded is kept by the popover)
+  for (const b of [titleBtn, fontBtn, insertBtn, exportBtn, themeBtn, moreBtn]) { b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
+
   tb.append(
     h("div", { class: "tb-group" }, titleBtn),
     h("div", { class: "tb-group tb-tools" },

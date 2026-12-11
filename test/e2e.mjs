@@ -371,6 +371,26 @@ Forty-two.
   await clickText(page, "Restore", ".toasts button, .toast button"); await sleep(400);
   check("restoring a draft applies it without scrolling away", (await md(page)).includes("extra paragraph") && Math.abs((await scrollTop()) - 1500) < 5, String(await scrollTop()));
 
+  /* ---------- phone width: nothing spills sideways, and every toolbar menu fits on the screen ---------- */
+  await page.close();
+  page = await newPage();
+  await page.setViewport({ width: 360, height: 720, isMobile: true, hasTouch: true });
+  await page.goto(url, { waitUntil: "load" });
+  await ready(page);
+  check("at phone width the page does not scroll sideways", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), await page.evaluate(() => document.documentElement.scrollWidth));
+  check("at phone width the toolbar fits on the screen", await page.$eval("#toolbar", (t) => [...t.querySelectorAll("button")].filter((b) => b.offsetParent).every((b) => b.getBoundingClientRect().right <= innerWidth + 1)));
+  const menuButtons = await page.$$eval("#toolbar button[aria-haspopup]", (bs) => bs.filter((b) => b.offsetParent && !b.disabled).map((b) => b.getAttribute("aria-label") || b.textContent.trim()));
+  const spilled = [];
+  for (const label of menuButtons) {
+    await page.evaluate((l) => [...document.querySelectorAll("#toolbar button[aria-haspopup]")].find((b) => (b.getAttribute("aria-label") || b.textContent.trim()) === l).click(), label);
+    await sleep(250);
+    const box = await page.evaluate(() => { const p = document.querySelector(".pop"); if (!p) return null; const r = p.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+    if (!box || box.l < -1 || box.r > 361 || box.t < -1 || box.b > 721) spilled.push(label + " " + JSON.stringify(box));
+    await page.keyboard.press("Escape"); await sleep(150);
+  }
+  check("at phone width every toolbar menu opens inside the screen (" + menuButtons.length + " menus)", menuButtons.length >= 3 && spilled.length === 0, spilled.join("; "));
+  check("at phone width Escape leaves no menu open", (await page.$$(".pop")).length === 0);
+
   /* ---------- offline ---------- */
   await page.close();
   page = await newPage();

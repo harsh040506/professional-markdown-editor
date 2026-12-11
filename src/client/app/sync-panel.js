@@ -3,7 +3,7 @@
  * The work is done by sync/sync.js; this file is only the window around it.
  */
 import { h, svg } from "../ui/dom.js";
-import { dialog, textField, toast, confirmDialog } from "../ui/overlay.js";
+import { dialog, textField, toast, confirmDialog, copyText } from "../ui/overlay.js";
 import { redirectUri, appOrigin, looksLikeClientId } from "../sync/drive.js";
 
 export function ago(t) {
@@ -21,7 +21,7 @@ const copyRow = (label, value) => h("div", { class: "sync-copy" },
   h("span", { class: "field-label" }, label),
   h("div", { class: "sync-copy-row" },
     h("code", null, value),
-    h("button", { class: "icon-btn", type: "button", "data-tip": "Copy", "aria-label": "Copy " + label, onclick: () => navigator.clipboard.writeText(value).then(() => toast("Copied")) }, svg("Copy", 15))));
+    h("button", { class: "icon-btn", type: "button", "data-tip": "Copy", "aria-label": "Copy " + label, onclick: () => copyText(value) }, svg("Copy", 15))));
 
 export function openSyncDialog(sync, { guideUrl }) {
   const st = sync.status();

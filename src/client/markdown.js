@@ -305,6 +305,32 @@ const marks = {
 const OPTIONS = { tightLists: true };
 
 /*
+ * Inline content. prosemirror-markdown 1.14 collects a paragraph's inline text in inlineContext and
+ * writes it out in one go at the end, but write() inside that text still adds the blank line after
+ * the previous block and the "> " of a quote. A paragraph that held math, an image or a line break
+ * then lost its blank line or doubled its quote markers. Here the blank line is written before the
+ * inline text starts, and write() inside inline text only appends; the blank line and the line
+ * prefixes are added when the collected text is written out. Covered by test/fixtures/inline-blocks.md.
+ */
+const baseRenderInline = MarkdownSerializerState.prototype.renderInline;
+MarkdownSerializerState.prototype.renderInline = function (parent, fromBlockStart = true) {
+  if (!this.inlineContext) this.flushClose();
+  return baseRenderInline.call(this, parent, fromBlockStart);
+};
+// Empty inline content (an empty paragraph) writes nothing, as before 1.14, rather than a line
+// holding only the list or quote indent, which made an empty section in a list item drift on each save.
+const baseEndInline = MarkdownSerializerState.prototype.endInline;
+MarkdownSerializerState.prototype.endInline = function () {
+  if (this.inlineContext && !this.inlineContext.text) { this.inlineContext = null; return; }
+  return baseEndInline.call(this);
+};
+const baseWrite = MarkdownSerializerState.prototype.write;
+MarkdownSerializerState.prototype.write = function (content) {
+  if (this.inlineContext) { if (content) this.inlineContext.text += content; return; }
+  return baseWrite.call(this, content);
+};
+
+/*
  * Text escaping. Replaces prosemirror-markdown's escaping, which backslash-escapes every * _ [ etc.
  * and would litter files with "\" on their first save. Only what would otherwise change meaning on
  * re-reading is escaped:
