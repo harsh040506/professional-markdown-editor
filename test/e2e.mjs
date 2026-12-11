@@ -71,6 +71,9 @@ try {
   await page.goto(url, { waitUntil: "load" });
   await ready(page);
   check("the app starts and shows the initial document", (await page.$eval(".ProseMirror h1", (e) => e.textContent)).startsWith("Welcome to your Markdown editor"));
+  // Equations and diagrams are checked in a small document of their own, so the check does not depend on
+  // what the welcome document holds or on how far down it puts them (equations are drawn as they near the screen).
+  await openText(page, "# Drawing\n\nInline $a^2+b^2=c^2$ and a block:\n\n$$\\int_0^1 x\\,dx$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n", "drawing.md");
   await page.waitForFunction(() => document.querySelectorAll(".katex").length >= 2, { timeout: 20000 }).catch(() => {});
   check("math is drawn with KaTeX", (await page.$$(".katex")).length >= 2);
   await page.waitForSelector(".diagram svg", { timeout: 20000 });
@@ -169,7 +172,7 @@ try {
 
   await page.reload({ waitUntil: "load" });
   await ready(page);
-  check("after a reload the last document opens again", (await page.title()).startsWith("Trip notes"), await page.title());
+  check("after a reload the last document opens again", (await page.title()).startsWith("trip — "), await page.title());
   check("and has the saved text", (await md(page)).includes("Second draft"));
 
   /* ---------- images stored beside the document ---------- */
@@ -246,14 +249,14 @@ Forty-two.
   await clickText(page, "Export", ".tb-export"); await sleep(200);
   await clickText(page, "Web page", "[role=menuitem]"); await page.waitForSelector(".dialog-export");
   await clickText(page, "Export HTML");
-  const html = (await download("Export check.html")).toString();
+  const html = (await download("export-check.html")).toString();
   check("HTML export is one self-contained file", html.includes('class="katex"') && html.includes("<svg") && html.includes("data:font/woff2;base64,") && !/<link /.test(html) && !/<script[^>]+src=/.test(html));
   check("HTML export has the table and the collapsible section", html.includes("<table>") && html.includes('class="details"'));
 
   await clickText(page, "Export", ".tb-export"); await sleep(200);
   await clickText(page, "Word", "[role=menuitem]"); await page.waitForSelector(".dialog-export");
   await clickText(page, "Export Word");
-  const docx = await download("Export check.docx");
+  const docx = await download("export-check.docx");
   const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(docx);
   const xml = await zip.file("word/document.xml").async("string");
