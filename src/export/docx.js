@@ -7,6 +7,8 @@
  *   - tables with a repeating header row, column alignment and rows that do not split across pages
  *   - syntax-coloured code (same colours as the editor's light theme), images, Mermaid diagrams as PNG
  *   - external hyperlinks, and #anchor links as internal links to heading bookmarks
+ *   - real Word footnotes for "[^1]", callouts ("> [!NOTE]") as coloured boxes, and "[[toc]]" as a list
+ *     of links to the headings
  *   - page size, margins, page numbers and an optional title header from the export options
  *
  * The walk: markdown-it tokens (shared/md.js) -> blocks() for block structure -> inline() for runs.
@@ -23,12 +25,12 @@
 import {
   Document, Packer, Paragraph, TextRun, ExternalHyperlink, InternalHyperlink, Bookmark, ImageRun, Table, TableRow,
   TableCell, WidthType, BorderStyle, ShadingType, AlignmentType, LevelFormat, Footer, Header, PageNumber,
-  ImportedXmlComponent, TableLayoutType, VerticalAlign, LineRuleType, convertMillimetersToTwip
+  ImportedXmlComponent, TableLayoutType, VerticalAlign, LineRuleType, convertMillimetersToTwip, FootnoteReferenceRun
 } from "docx";
-import { createMarkdown } from "../shared/md.js";
+import { createMarkdown, calloutLabel, calloutFamily } from "../shared/md.js";
 import { mathML } from "../shared/math.js";
 import { highlightCode, normalizeLang } from "../shared/highlight.js";
-import { slugify } from "./render.js";
+import { headingIds } from "./render.js";
 
 // The MathML -> Word converter, loaded on first use (see the licensing note above).
 let mml2omml = null;
@@ -38,6 +40,8 @@ const COLOR = {
   ink: "1F1E1D", ink2: "52514E", muted: "898781", link: "256ABF", preBg: "F5F4EF", codeBg: "EFEDE6",
   tblBorder: "E3E0D7", tblHead: "F5F3ED", quote: "DBD9D4", mark: "FCE6AE", rule: "D6D4CE", card: "FAF9F6", cardBorder: "E6E4DE"
 };
+// Callout colours by family (GitHub's alert colours).
+const CALLOUT = { note: "0969DA", tip: "1A7F37", important: "8250DF", warning: "9A6700", caution: "CF222E" };
 // highlight.js class -> text colour for code runs.
 const SYNTAX = {
   "hljs-comment": "8E9C8E", "hljs-quote": "8E9C8E", "hljs-keyword": "1E754F", "hljs-selector-tag": "1E754F", "hljs-name": "1E754F", "hljs-tag": "1E754F",
@@ -106,6 +110,11 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
   if (!mml2omml) ({ mml2omml } = await import("mathml2omml"));
   const md = createMarkdown();
   const tokens = md.parse(markdown, {});
+  const headings = headingIds(tokens); // sets each heading's id (meta.id), as the HTML export does
+  // Footnotes that are referred to become Word footnotes; their text is converted after the body.
+  const referenced = new Set();
+  (function walk(ts) { for (const t of ts) { if (t.type === "footnote_ref") referenced.add(t.meta.n); if (t.children) walk(t.children); } })(tokens);
+  const footnoteDefs = new Map(); // n -> index of the first token of its text
   const F = fontNames(options);
   const bodyFont = F[options.textFont === "serif" ? "serif" : options.textFont === "mono" ? "mono" : "sans"];
   const headFont = F[options.headingFont === "sans" ? "sans" : options.headingFont === "mono" ? "mono" : "serif"];
@@ -125,7 +134,6 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
   // Bookmarks for headings so "#anchor" links work inside the document. Word bookmark names must be
   // short and alphanumeric, hence the numbered, sanitised names.
   const bookmarkIds = new Map();
-  const used = new Map();
   function bookmarkFor(slug) {
     if (!bookmarkIds.has(slug)) bookmarkIds.set(slug, "h" + (bookmarkIds.size + 1) + "_" + slug.replace(/[^A-Za-z0-9]/g, "").slice(0, 24));
     return bookmarkIds.get(slug);
@@ -200,6 +208,9 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
           push(new ImageRun({ type: img.type, data: img.data, transformation: { width: w, height: h }, altText: { name: alt || "image", description: alt, title: alt } }));
           break;
         }
+        case "footnote_ref":
+          if (referenced.has(t.meta.n)) push(new FootnoteReferenceRun(t.meta.n));
+          break;
         case "link_open": link = { href: t.attrGet("href") || "", runs: [] }; break;
         case "link_close": {
           if (!link) break;
@@ -219,7 +230,16 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
   const para = (children, opts = {}) => new Paragraph({ children, ...opts });
   function quoteProps(ctx) {
     if (!ctx.quote) return {};
+    if (ctx.callout) return {
+      border: { left: { style: BorderStyle.SINGLE, size: 24, color: ctx.callout, space: 9 } },
+      shading: { type: ShadingType.CLEAR, fill: tint(ctx.callout), color: "auto" }
+    };
     return { border: { left: { style: BorderStyle.SINGLE, size: 18, color: COLOR.quote, space: 9 } } };
+  }
+  // A very light shade of a colour, for a callout's background.
+  function tint(hex) {
+    const c = [0, 2, 4].map((k) => parseInt(hex.slice(k, k + 2), 16));
+    return c.map((v) => Math.round(v + (255 - v) * 0.92).toString(16).padStart(2, "0")).join("").toUpperCase();
   }
   function indentFor(ctx, extra = 0) {
     const left = (ctx.indent || 0) + extra;
@@ -319,14 +339,33 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
       switch (t.type) {
         case "heading_open": {
           const level = +t.tag.slice(1);
-          const inl = tokens[i + 1];
-          const text = (inl.children || []).filter((c) => c.type === "text" || c.type === "code_inline").map((c) => c.content).join("");
-          let slug = slugify(text);
-          const n = used.get(slug) || 0; used.set(slug, n + 1);
-          if (n) slug += "-" + n;
-          const runs = inline(inl.children);
-          nodes.push(para([new Bookmark({ id: bookmarkFor(slug), children: runs })], { style: "Heading" + level, indent: indentFor(ctx), ...quoteProps(ctx) }));
+          const runs = inline(tokens[i + 1].children);
+          nodes.push(para([new Bookmark({ id: bookmarkFor(t.meta.id), children: runs })], { style: "Heading" + level, indent: indentFor(ctx), ...quoteProps(ctx) }));
           i += 2;
+          break;
+        }
+        case "toc": {
+          // "[[toc]]": the headings as links, three levels from the shallowest, like the editor draws it
+          if (!headings.length) break;
+          const top = Math.min(...headings.map((h) => h.level));
+          nodes.push(para([new TextRun({ text: "Contents", bold: true, color: COLOR.ink2 })], { spacing: { before: SP(6), after: SP(4) }, indent: indentFor(ctx), keepNext: true }));
+          const list = headings.filter((h) => h.level - top <= 2);
+          list.forEach((h, k) => nodes.push(para([new InternalHyperlink({ anchor: bookmarkFor(h.id), children: [new TextRun({ text: h.text, color: COLOR.link })] })], {
+            indent: { left: (ctx.indent || 0) + 360 * (h.level - top) }, spacing: { before: 0, after: k === list.length - 1 ? SP(10) : SP(2) }, keepNext: k < list.length - 1
+          })));
+          break;
+        }
+        case "footnote_def_open": {
+          // the text of a footnote that is referred to goes into Word's footnotes (see below); one that is
+          // never referred to stays where it is, numbered
+          let k = i + 1;
+          while (k < tokens.length && tokens[k].type !== "footnote_def_close") k++;
+          if (referenced.has(t.meta.n)) footnoteDefs.set(t.meta.n, i + 1);
+          else {
+            const r = blocks(tokens, i + 1, "footnote_def_close", ctx);
+            nodes.push(para([new TextRun({ text: t.meta.n + ". ", color: COLOR.muted, superScript: true })], { spacing: { before: SP(4), after: 0 }, indent: indentFor(ctx), keepNext: true }), ...r.nodes);
+          }
+          i = k;
           break;
         }
         case "paragraph_open": {
@@ -375,7 +414,11 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
           break;
         }
         case "blockquote_open": {
-          const r = blocks(tokens, i + 1, "blockquote_close", { ...ctx, quote: (ctx.quote || 0) + 1, indent: (ctx.indent || 0) + 200, baseIndent: (ctx.indent || 0) + 200, item: ctx.item && ctx.item.numbered ? null : ctx.item });
+          const c = t.meta && t.meta.callout;
+          const color = c ? CALLOUT[calloutFamily(c)] : null;
+          const inner = { ...ctx, quote: (ctx.quote || 0) + 1, callout: color, indent: (ctx.indent || 0) + 200 };
+          if (c) nodes.push(para([new TextRun({ text: calloutLabel(c), bold: true, color })], { indent: indentFor(inner), ...quoteProps(inner), spacing: { before: SP(6), after: SP(2) }, keepNext: true }));
+          const r = blocks(tokens, i + 1, "blockquote_close", { ...ctx, quote: (ctx.quote || 0) + 1, callout: color, indent: (ctx.indent || 0) + 200, baseIndent: (ctx.indent || 0) + 200, item: ctx.item && ctx.item.numbered ? null : ctx.item });
           nodes.push(...r.nodes);
           i = r.i;
           break;
@@ -440,6 +483,12 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
 
   const body = blocks(tokens, 0, null, { indent: 0, quote: 0, listLevel: 0 }).nodes;
   if (!body.length) body.push(para([]));
+  // Word footnotes, by number. A reference to a footnote whose text is missing was not parsed as one.
+  const footnotes = {};
+  for (const [n, start] of footnoteDefs) {
+    const r = blocks(tokens, start, "footnote_def_close", { indent: 0, quote: 0, listLevel: 0 });
+    footnotes[n] = { children: r.nodes.length ? r.nodes : [para([])] };
+  }
 
   // Page numbers ("3 / 12") in the footer, and the title in the header, both small and grey.
   const footer = options.pageNumbers !== false ? new Footer({
@@ -459,6 +508,7 @@ export async function renderDocx({ markdown, title, options = {}, images = new M
   const doc = new Document({
     creator: "Markdown Editor", title: title || "Document", description: "Exported from Markdown",
     features: { updateFields: false },
+    footnotes,
     styles: {
       default: {
         document: { run: { font: bodyFont, size: PT(bodySize), color: COLOR.ink }, paragraph: { spacing: { after: SP(6), line: 324, lineRule: LineRuleType.AUTO } } },

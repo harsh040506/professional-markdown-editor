@@ -40,6 +40,11 @@ export function insertItems(app) {
     { id: "math-inline", label: "Inline equation", icon: "MathInline", kbd: "Mod-Shift-E", keywords: "math latex inline $", run: (v) => C.insertMathInline(v.state, v.dispatch) },
     { id: "diagram", label: "Diagram", icon: "Diagram", keywords: "mermaid flowchart chart graph sequence", run: (v) => C.insertDiagram(v.state, v.dispatch) },
     { id: "details", label: "Collapsible section", icon: "Details", keywords: "details summary toggle accordion answer", run: (v) => C.insertDetails("")(v.state, v.dispatch) },
+    { id: "callout", label: "Callout", icon: "Callout", keywords: "note tip important warning caution alert admonition box [!note]", run: (v) => C.insertCallout("NOTE")(v.state, v.dispatch) },
+    { id: "callout-tip", label: "Tip callout", icon: "Callout", keywords: "tip hint callout alert", run: (v) => C.insertCallout("TIP")(v.state, v.dispatch) },
+    { id: "callout-warning", label: "Warning callout", icon: "Callout", keywords: "warning caution danger callout alert", run: (v) => C.insertCallout("WARNING")(v.state, v.dispatch) },
+    { id: "footnote", label: "Footnote", icon: "Footnote", kbd: "Mod-Alt-F", keywords: "footnote note reference citation [^1]", run: (v) => C.insertFootnote(v.state, v.dispatch) },
+    { id: "toc", label: "Table of contents", icon: "Toc", keywords: "toc contents outline headings index [[toc]]", run: (v) => C.insertToc(v.state, v.dispatch) },
     { id: "properties", label: "Properties (front matter)", icon: "Details", keywords: "front matter yaml metadata title tags properties frontmatter ---", run: (v) => C.insertFrontMatter(v.state, v.dispatch) },
     { id: "divider", label: "Divider", icon: "Divider", keywords: "hr rule line ---", run: (v) => C.insertHorizontalRule(v.state, v.dispatch) },
     { id: "date", label: "Today's date", icon: "Calendar", keywords: "date today time", run: (v) => {

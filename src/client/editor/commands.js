@@ -588,5 +588,72 @@ export function guardFrontMatter(dir) {
   };
 }
 
+/* ---------- footnotes, callouts, table of contents ---------- */
+/**
+ * The next free footnote label: one more than the highest number used by any footnote or reference
+ * ("1" in a document without footnotes). Named labels ("[^source]") are left alone.
+ * @param {import("prosemirror-model").Node} doc
+ */
+export function nextFootnoteLabel(doc) {
+  let max = 0;
+  doc.descendants((n) => {
+    if (n.type === N.footnote_ref || n.type === N.footnote_def) { const k = /^\d+$/.test(n.attrs.label) ? +n.attrs.label : 0; if (k > max) max = k; }
+  });
+  return String(max + 1);
+}
+
+/**
+ * Adds a footnote: a reference ("[^3]") at the cursor and its text at the end of the document, where
+ * footnotes are usually kept, then moves the cursor into that text. A footnote added right after another
+ * is kept on the next line, like a hand-written list of notes. Not available in code.
+ */
+export function insertFootnote(state, dispatch) {
+  const { $from } = state.selection;
+  if (!$from.parent.inlineContent || $from.parent.type.spec.code) return false;
+  if (!dispatch) return true;
+  const label = nextFootnoteLabel(state.doc);
+  let tr = state.tr.replaceSelectionWith(N.footnote_ref.create({ label }), false);
+  // the end of the document, before any empty paragraphs the editor keeps there for typing
+  let end = tr.doc.content.size, i = tr.doc.childCount - 1;
+  while (i > 0 && tr.doc.child(i).type === N.paragraph && !tr.doc.child(i).content.size) { end -= tr.doc.child(i).nodeSize; i--; }
+  const prev = tr.doc.child(i);
+  const def = N.footnote_def.create({ label, joined: prev.type === N.footnote_def }, N.paragraph.create());
+  tr = tr.insert(end, def);
+  tr = tr.setSelection(TextSelection.create(tr.doc, end + 2));
+  dispatch(tr.scrollIntoView());
+  return true;
+}
+
+// The quote around the selection, as { pos, node }, or null.
+function quoteAround($from) {
+  for (let d = $from.depth; d > 0; d--) if ($from.node(d).type === N.blockquote) return { pos: $from.before(d), node: $from.node(d) };
+  return null;
+}
+
+/**
+ * Turns the block into a callout box (GitHub's "> [!NOTE]" and friends). In a quote or callout already,
+ * changes that box's type instead; choosing the type it already has turns it back into a plain quote.
+ * @param {string} type  NOTE, TIP, IMPORTANT, WARNING or CAUTION (any word works; Obsidian has more)
+ */
+export function insertCallout(type = "NOTE") {
+  return (state, dispatch) => {
+    const q = quoteAround(state.selection.$from);
+    if (q) {
+      const cur = q.node.attrs.callout;
+      const same = cur && cur.type.toLowerCase() === type.toLowerCase();
+      if (dispatch) dispatch(state.tr.setNodeMarkup(q.pos, null, { ...q.node.attrs, callout: same ? null : { type, fold: cur ? cur.fold : "", title: cur ? cur.title : "" } }).scrollIntoView());
+      return true;
+    }
+    const callout = { type, fold: "", title: "" };
+    if (wrapIn(N.blockquote, { callout })(state, dispatch)) return true;
+    return insertBlock(N.blockquote.create({ callout }, N.paragraph.create()))(state, dispatch);
+  };
+}
+
+/** Inserts a table of contents ("[[toc]]"), drawn from the document's headings. */
+export function insertToc(state, dispatch) {
+  return insertBlock(N.toc.create(), { select: "after" })(state, dispatch);
+}
+
 // Re-exported for the keymap: leave a code block into a new paragraph below (Mod-Enter / Shift-Enter).
 export { exitCode };

@@ -114,6 +114,19 @@ export async function exportHtml({ markdown, title, docPath, options = {} }) {
   return new Blob([html], { type: "text/html;charset=utf-8" });
 }
 
+/* ---------- clipboard ---------- */
+/**
+ * The document (or a part of it) as HTML for "Copy as rich text": the same HTML as the exports, with
+ * stored images inlined as data: URLs, equations as MathML (no stylesheet travels with the clipboard),
+ * and diagrams left as their code. Pastes into mail, Google Docs, Word and chat apps as formatted text.
+ */
+export async function clipboardHtml({ markdown, docPath }) {
+  const tokens = parse(markdown);
+  const images = await pageImages(imageSources(tokens), docPath, "data");
+  const { createRenderer } = await import("./render.js");
+  return createRenderer({ resolveImage: images.resolve, math: "mathml" }).render(markdown);
+}
+
 /* ---------- PDF (print) ---------- */
 export async function printPdf({ markdown, title, docPath, fileName, options = {} }) {
   const tokens = parse(markdown);

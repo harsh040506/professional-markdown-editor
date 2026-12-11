@@ -10,7 +10,7 @@
  * Security: html_raw blocks and unknown inline HTML stay escaped (see shared/md.js), KaTeX runs with
  * trust: false, and external links get rel="noopener noreferrer".
  */
-import { createMarkdown } from "../shared/md.js";
+import { createMarkdown, calloutLabel, calloutFamily } from "../shared/md.js";
 import { renderMath } from "../shared/math.js";
 import { highlightCode, langLabel, normalizeLang, escapeCode } from "../shared/highlight.js";
 import { icon } from "../client/ui/icons.js";
@@ -48,11 +48,12 @@ function looseList(tokens, idx) {
  *        each section's own `open`. interactive makes section toggles keyboard-focusable buttons (the
  *        HTML export adds the script that toggles them). diagrams: one entry per Mermaid block, in
  *        document order, as SVG markup (light and optionally dark variant) or an error message; blocks
- *        without an entry are shown as code.
+ *        without an entry are shown as code. math: KaTeX output, "htmlAndMathml" (needs KaTeX's stylesheet)
+ *        or "mathml" (for the clipboard, where no stylesheet goes along).
  * @returns {{render(markdown: string): string, md: MarkdownIt}} render() returns the body HTML; each call
  *          starts heading ids and diagram numbering afresh, so a renderer can be reused
  */
-export function createRenderer({ resolveImage = (s) => s, details = "expanded", interactive = false, diagrams = [] } = {}) {
+export function createRenderer({ resolveImage = (s) => s, details = "expanded", interactive = false, diagrams = [], math = "htmlAndMathml" } = {}) {
   const md = createMarkdown();
   const r = md.renderer.rules;
   const usedSlugs = new Map();
@@ -62,13 +63,13 @@ export function createRenderer({ resolveImage = (s) => s, details = "expanded", 
   // with the error as a tooltip, instead of failing the export.
   r.math_inline = (tokens, i) => {
     const t = tokens[i], display = !!(t.meta && t.meta.display);
-    const out = renderMath(t.content, display);
+    const out = renderMath(t.content, display, math);
     const inner = out.error ? `<span class="math-error" title="${esc(out.error)}">${esc(t.content)}</span>` : out.html;
     return `<span class="math-inline${display ? " is-display" : ""}">${inner}</span>`;
   };
   r.math_block = (tokens, i) => {
     const t = tokens[i];
-    const out = renderMath(t.content, true);
+    const out = renderMath(t.content, true, math);
     const inner = out.error ? `<div class="math-error">${esc(t.content)}</div>` : out.html;
     return `<div class="math-block">${inner}</div>\n`;
   };
@@ -132,15 +133,48 @@ export function createRenderer({ resolveImage = (s) => s, details = "expanded", 
   r.td_open = cell("td");
 
   r.hr = () => "<hr>\n";
-  // Headings get ids for #anchor links and the PDF outline. Repeated titles get -1, -2 … like GitHub.
-  r.heading_open = (tokens, i) => {
-    const text = tokens[i + 1].children ? tokens[i + 1].children.filter((c) => c.type === "text" || c.type === "code_inline").map((c) => c.content).join("") : tokens[i + 1].content;
-    let id = slugify(text);
-    const n = usedSlugs.get(id) || 0;
-    usedSlugs.set(id, n + 1);
-    if (n) id += "-" + n;
-    return `<${tokens[i].tag} id="${esc(id)}">`;
+  // Headings get ids for #anchor links and the PDF outline (set by headingIds before rendering).
+  r.heading_open = (tokens, i) => `<${tokens[i].tag} id="${esc(tokens[i].meta.id)}">`;
+
+  // [[toc]]: a nested list of links to the headings, three levels from the shallowest one, like the editor.
+  r.toc = (tokens, i, opts, env) => {
+    const hs = env.headings || [];
+    if (!hs.length) return "";
+    const top = Math.min(...hs.map((h) => h.level));
+    let html = '<nav class="toc"><div class="toc-title">Contents</div>', depth = -1;
+    for (const h of hs) {
+      if (h.level - top > 2) continue;
+      const d = Math.min(h.level - top, depth + 1); // a skipped level nests one step, not two
+      if (d > depth) html += "<ul>";
+      else html += "</li>" + "</ul></li>".repeat(depth - d);
+      depth = d;
+      html += `<li><a href="#${esc(h.id)}">${esc(h.text)}</a>`;
+    }
+    html += "</li>" + "</ul></li>".repeat(depth) + "</ul></nav>\n";
+    return html;
   };
+
+  // Callouts ("> [!NOTE]"): a coloured box with its heading, styled by doc.css like the editor's.
+  r.blockquote_open = (tokens, i) => {
+    const c = tokens[i].meta && tokens[i].meta.callout;
+    if (!c) return "<blockquote>\n";
+    return `<blockquote class="callout" data-callout="${calloutFamily(c)}"><div class="callout-title">${esc(calloutLabel(c))}</div>\n`;
+  };
+
+  // Footnotes: a raised number linking to the note, and the note linking back. Numbered in the order
+  // they are first referred to; the notes stay where they are written (usually the end of the file).
+  r.footnote_ref = (tokens, i, opts, env) => {
+    const n = tokens[i].meta.n;
+    const seen = env.footnoteRefs || (env.footnoteRefs = new Map());
+    const k = (seen.get(n) || 0) + 1;
+    seen.set(n, k);
+    return `<sup class="footnote-ref"><a href="#fn-${n}" id="fnref-${n}${k > 1 ? "-" + k : ""}">${n}</a></sup>`;
+  };
+  r.footnote_def_open = (tokens, i) => {
+    const n = tokens[i].meta.n;
+    return `<div class="footnote" id="fn-${n}"><a class="footnote-num" href="#fnref-${n}">${n}</a><div class="footnote-body">\n`;
+  };
+  r.footnote_def_close = () => "</div></div>\n";
   r.mark_open = () => "<mark>";
   r.mark_close = () => "</mark>";
   r.underline_open = () => "<u>";
@@ -163,7 +197,39 @@ export function createRenderer({ resolveImage = (s) => s, details = "expanded", 
     if (/^https?:/i.test(href)) { tokens[i].attrSet("target", "_blank"); tokens[i].attrSet("rel", "noopener noreferrer"); }
     return defaultLink(tokens, i, opts, env, self);
   };
-  return { render: (markdown) => { usedSlugs.clear(); diagramIndex = 0; return md.render(markdown); }, md };
+  return {
+    render: (markdown) => {
+      usedSlugs.clear(); diagramIndex = 0;
+      const env = {};
+      const tokens = md.parse(markdown, env);
+      env.headings = headingIds(tokens, usedSlugs);
+      return md.renderer.render(tokens, md.options, env);
+    },
+    md
+  };
+}
+
+/**
+ * Gives every heading token an id (meta.id) for #anchor links: its slug, with -1, -2 … for repeated titles
+ * like GitHub. Returns the headings in order for the table of contents.
+ * @param {import("markdown-it").Token[]} tokens
+ * @param {Map<string, number>} [used]
+ * @returns {{level: number, text: string, id: string}[]}
+ */
+export function headingIds(tokens, used = new Map()) {
+  const out = [];
+  tokens.forEach((t, i) => {
+    if (t.type !== "heading_open") return;
+    const inl = tokens[i + 1];
+    const text = inl.children ? inl.children.filter((c) => c.type === "text" || c.type === "code_inline").map((c) => c.content).join("") : inl.content;
+    let id = slugify(text);
+    const n = used.get(id) || 0;
+    used.set(id, n + 1);
+    if (n) id += "-" + n;
+    t.meta = { ...(t.meta || {}), id };
+    if (text.trim()) out.push({ level: +t.tag.slice(1), text: text.trim(), id });
+  });
+  return out;
 }
 
 /**

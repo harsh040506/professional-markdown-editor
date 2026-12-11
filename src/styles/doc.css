@@ -158,3 +158,51 @@
 .doc-body .details-content > :last-child { margin-bottom: .3em; }
 /* sections nested more than three deep stop indenting further, so the text never shrinks to a sliver */
 .doc-body .details-content .details-content .details-content .details-content { padding-left: 14px; }
+/* callouts ("> [!NOTE]"): a quote drawn as a tinted box with its type or title as a heading. The editor
+   draws the heading from data-label; the exports write it as .callout-title. */
+.doc-body blockquote.callout { --c: #0969da; border-inline-start: 3px solid var(--c); border-radius: 0 8px 8px 0; background: color-mix(in srgb, var(--c) 7%, transparent); padding: .55em 1em .5em; }
+.doc-body blockquote.callout[data-callout="tip"] { --c: #1a7f37; }
+.doc-body blockquote.callout[data-callout="important"] { --c: #8250df; }
+.doc-body blockquote.callout[data-callout="warning"] { --c: #9a6700; }
+.doc-body blockquote.callout[data-callout="caution"] { --c: #cf222e; }
+:root[data-theme="dark"] .doc-body blockquote.callout { --c: #4493f8; }
+:root[data-theme="dark"] .doc-body blockquote.callout[data-callout="tip"] { --c: #3fb950; }
+:root[data-theme="dark"] .doc-body blockquote.callout[data-callout="important"] { --c: #ab7df8; }
+:root[data-theme="dark"] .doc-body blockquote.callout[data-callout="warning"] { --c: #d29922; }
+:root[data-theme="dark"] .doc-body blockquote.callout[data-callout="caution"] { --c: #f85149; }
+.doc-body blockquote.callout[data-label]::before, .doc-body blockquote.callout > .callout-title { display: block; content: attr(data-label); font: 600 13.5px/1.6 var(--font-ui); color: var(--c); margin-bottom: .15em; user-select: none; }
+.doc-body blockquote.callout > .callout-title + * { margin-top: 0; }
+
+/* [[toc]]: a table of contents, drawn from the headings */
+.doc-body .toc { margin: 1em 0; padding: 10px 14px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--surface-1) 55%, transparent); font: 14px/1.55 var(--font-body); user-select: none; }
+.doc-body .toc-title { font: 600 12px/1.4 var(--font-ui); letter-spacing: .02em; color: var(--muted); margin-bottom: 4px; }
+.doc-body .toc-empty { color: var(--muted); font-size: 13.5px; }
+.doc-body .toc ul { list-style: none; margin: 0; padding: 0; }
+.doc-body .toc ul ul { padding-inline-start: 1.1em; }
+.doc-body .toc li { margin: 0; }
+.doc-body .toc a { color: var(--ink-2); text-decoration: none; }
+.doc-body .toc a:hover { color: var(--link); text-decoration: underline; }
+.doc-body .toc.ProseMirror-selectednode { outline: 2px solid var(--ring); }
+
+/* footnotes: "[^1]" as a small raised label, and the note's text with its label in the margin */
+.doc-body .footnote-ref { font: 600 .7em/1 var(--font-ui); color: var(--link); padding: 0 .12em; vertical-align: super; cursor: default; }
+.doc-body .footnote-ref a { color: inherit; text-decoration: none; }
+.doc-body .footnote-ref.ProseMirror-selectednode { background: var(--selection); border-radius: 3px; }
+.doc-body :is(.footnote-def, .footnote) { position: relative; display: flex; gap: .6em; margin: .4em 0; font-size: .92em; color: var(--ink-2); }
+.doc-body :is(.footnote-def, .footnote):not(:is(.footnote-def, .footnote) + *) { margin-top: 1.6em; padding-top: .8em; border-top: 1px solid var(--line-soft); }
+.doc-body :is(.footnote-label, .footnote-num) { flex: none; min-width: 1.4em; font: 600 .8em/1.9 var(--font-ui); color: var(--link); text-decoration: none; user-select: none; }
+.doc-body .footnote-body { flex: 1; min-width: 0; }
+.doc-body .footnote-body > :first-child { margin-top: 0; }
+.doc-body .footnote-body > :last-child { margin-bottom: 0; }
+
+/* link reference definitions ("[label]: https://…"), kept as written in a small panel like front matter */
+.doc-body .link-defs { margin: 1.2em 0; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface-1); }
+.doc-body .link-defs-label { font: 500 11.5px/1 var(--font-ui); letter-spacing: .02em; color: var(--muted); padding: 9px 12px 0; user-select: none; }
+.doc-body .link-defs-body { margin: 0; padding: 6px 12px 10px; background: none; color: var(--ink-2); font: 13px/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-body .link-defs-body code { color: inherit; }
+@media print { .doc-body .link-defs { display: none; } }
+
+/* focus mode: everything but the block being written is dimmed */
+.doc-body[data-focus] > * { transition: opacity .2s var(--ease-out); }
+.doc-body[data-focus] > :not(.is-current) { opacity: .28; }
+.doc-body[data-focus]:not(:focus-within) > * { opacity: 1; }

@@ -15,7 +15,7 @@
  */
 import { MarkdownParser, MarkdownSerializerState, defaultMarkdownSerializer } from "prosemirror-markdown";
 import { schema } from "./schema.js";
-import { md } from "../shared/md.js";
+import { md, definedLabels, normalizeLabel } from "../shared/md.js";
 
 // markdown-it marks the paragraphs of a tight list as hidden; the first item's paragraph decides
 // whether the whole list is saved tight (no blank lines) or loose.
@@ -33,7 +33,11 @@ const align = (tok) => {
 // `mark` tokens wrap inline content, `noCloseToken` marks tokens that carry their content directly.
 // thead/tbody are ignored because the schema has no row groups (the first row is the header).
 const parser = new MarkdownParser(schema, md, {
-  blockquote: { block: "blockquote" },
+  blockquote: { block: "blockquote", getAttrs: (tok) => ({ callout: (tok.meta && tok.meta.callout) || null }) },
+  toc: { node: "toc", getAttrs: (tok) => ({ markup: tok.markup || "[[toc]]" }) },
+  link_defs: { block: "link_defs", noCloseToken: true },
+  footnote_def: { block: "footnote_def", getAttrs: (tok) => ({ label: tok.meta.label, joined: !!tok.meta.joined }) },
+  footnote_ref: { node: "footnote_ref", getAttrs: (tok) => ({ label: tok.meta.label }) },
   paragraph: { block: "paragraph" },
   list_item: { block: "list_item" },
   task_item: { block: "task_item", getAttrs: (tok) => ({ checked: !!(tok.meta && tok.meta.checked) }) },
@@ -76,7 +80,10 @@ const parser = new MarkdownParser(schema, md, {
   mark: { mark: "highlight" },
   sub: { mark: "sub" },
   sup: { mark: "sup" },
-  link: { mark: "link", getAttrs: (tok) => ({ href: tok.attrGet("href"), title: tok.attrGet("title") || null }) },
+  link: {
+    mark: "link",
+    getAttrs: (tok) => ({ href: tok.attrGet("href"), title: tok.attrGet("title") || null, ref: (tok.meta && tok.meta.ref) ?? null, refKind: (tok.meta && tok.meta.refKind) || null })
+  },
   code_inline: { mark: "code", noCloseToken: true }
 });
 
@@ -133,7 +140,26 @@ function renderItem(state, node) {
 //   soft_break    kept as a newline unless the next line would then start a block (see below)
 //   table         as a GFM table: header row, alignment row, body rows; | and newlines escaped
 const nodes = {
-  blockquote: defaultMarkdownSerializer.nodes.blockquote,
+  // A callout writes its marker line first ("> [!NOTE]", "> [!tip]- Title"), then the quote's blocks.
+  blockquote(state, node) {
+    const c = node.attrs.callout;
+    if (!c) return defaultMarkdownSerializer.nodes.blockquote(state, node);
+    state.wrapBlock("> ", null, node, () => {
+      state.write("[!" + c.type + "]" + (c.fold || "") + (c.title ? " " + c.title.replace(/\n/g, " ") : ""));
+      state.write("\n");
+      // a quote that holds only an empty paragraph is just the marker
+      if (!(node.childCount === 1 && node.firstChild.type.name === "paragraph" && !node.firstChild.content.size)) state.renderContent(node);
+    });
+  },
+  toc(state, node) { state.write(node.attrs.markup || "[[toc]]"); state.closeBlock(node); },
+  link_defs(state, node) { state.text(node.textContent, false); state.closeBlock(node); },
+  // "[^label]: " then the footnote's blocks, later lines indented by four spaces. A footnote written
+  // directly under the one before it (no blank line in the file) stays that way.
+  footnote_def(state, node) {
+    if (node.attrs.joined && state.closed && state.closed.type.name === "footnote_def") state.flushClose(1);
+    state.wrapBlock("    ", "[^" + node.attrs.label + "]: ", node, () => state.renderContent(node));
+  },
+  footnote_ref(state, node) { state.write("[^" + node.attrs.label + "]"); },
   heading: defaultMarkdownSerializer.nodes.heading,
   paragraph: defaultMarkdownSerializer.nodes.paragraph,
   text: defaultMarkdownSerializer.nodes.text,
@@ -247,7 +273,26 @@ const nodes = {
 const marks = {
   em: { open: "*", close: "*", mixable: true, expelEnclosingWhitespace: true },
   strong: { open: "**", close: "**", mixable: true, expelEnclosingWhitespace: true },
-  link: defaultMarkdownSerializer.marks.link,
+  link: {
+    // Reference links keep their form while their label is still defined in the document; when the text
+    // of a [text] or [text][] link changed, it is written as [new text][label] so it still points there.
+    open(state, mark, parent, index) {
+      const a = mark.attrs;
+      if (a.refKind && a.ref != null && refLabels && refLabels.has(normalizeLabel(a.ref))) {
+        let text = "";
+        for (let i = index; i < parent.childCount && mark.isInSet(parent.child(i).marks); i++) text += parent.child(i).textContent;
+        state.refLink = a.refKind === "full" || normalizeLabel(text) !== normalizeLabel(a.ref) ? "][" + a.ref + "]" : a.refKind === "collapsed" ? "][]" : "]";
+        return "[";
+      }
+      state.refLink = null;
+      return defaultMarkdownSerializer.marks.link.open(state, mark, parent, index);
+    },
+    close(state, mark, parent, index) {
+      if (state.refLink) { const c = state.refLink; state.refLink = null; return c; }
+      return defaultMarkdownSerializer.marks.link.close(state, mark, parent, index);
+    },
+    mixable: true
+  },
   underline: { open: "<u>", close: "</u>", mixable: true, expelEnclosingWhitespace: true },
   strike: { open: "~~", close: "~~", mixable: true, expelEnclosingWhitespace: true },
   highlight: { open: "==", close: "==", mixable: true, expelEnclosingWhitespace: true },
@@ -321,7 +366,14 @@ function cellMarkdown(cell) {
  * @example
  *   serializeMarkdown(parseMarkdown("# Title\n\nSome *text*"))  // "# Title\n\nSome *text*\n"
  */
+// Labels defined by the document being serialized (its link_defs blocks), for reference links.
+let refLabels = null;
 export function serializeMarkdown(doc) {
+  refLabels = new Set();
+  doc.descendants((n) => { if (n.type.name === "link_defs") for (const l of definedLabels(n.textContent)) refLabels.add(l); return n.isBlock; });
+  try { return serializeDoc(doc); } finally { refLabels = null; }
+}
+function serializeDoc(doc) {
   const state = new MarkdownSerializerState(nodes, marks, OPTIONS);
   const chunks = [];
   doc.forEach((child, _, i) => {

@@ -67,7 +67,7 @@ There is no separate Markdown view. Type `#`, `-`, `[ ]`, `>` or three backticks
 <td width="50%" valign="top">
 
 ### Math, code, tables, diagrams
-LaTeX equations rendered by KaTeX, with a live preview when you click one. Math pasted from web pages and chat apps stays math, whether it arrives rendered (KaTeX, MathML, Wikipedia) or as `$…$` text. Syntax-coloured code in 34 languages, with automatic detection. Tables with alignment. [Mermaid](https://mermaid.js.org) diagrams you can double-click to edit. Collapsible sections, checklists, highlights, sub- and superscripts.
+LaTeX equations rendered by KaTeX, with a live preview when you click one. Math pasted from web pages and chat apps stays math, whether it arrives rendered (KaTeX, MathML, Wikipedia) or as `$…$` text. Syntax-coloured code in 34 languages, with automatic detection. Tables with alignment. [Mermaid](https://mermaid.js.org) diagrams you can double-click to edit. Collapsible sections, checklists, highlights, sub- and superscripts. Footnotes, GitHub-style callouts (`> [!NOTE]`, `> [!WARNING]` …) and a `[[toc]]` table of contents that keeps itself up to date.
 
 </td>
 </tr>
@@ -75,7 +75,7 @@ LaTeX equations rendered by KaTeX, with a live preview when you click one. Math 
 <td width="50%" valign="top">
 
 ### Export that looks like the editor
-**PDF** through your browser's print dialog (selectable text, links, fonts, page numbers). **Word** with real headings, native editable equations, tables and images. **HTML** as one self-contained file that follows light and dark mode. **Markdown** as is.
+**PDF** through your browser's print dialog (selectable text, links, fonts, page numbers). **Word** with real headings, native editable equations, tables and images. **HTML** as one self-contained file that follows light and dark mode. **Markdown** as is. Footnotes become real Word footnotes, callouts keep their colours, and the table of contents links to each heading.
 
 Collapsible sections can export open, or as summaries only, which is handy for answer keys.
 
@@ -99,6 +99,13 @@ Collapsible sections can export open, or as summaries only, which is handy for a
 - **Front matter** (`---` YAML or `+++` TOML at the top, as used by Jekyll, Hugo, Obsidian and others) is shown as a small Properties panel and saved back exactly as written. Exports leave it out. Add one with `/properties`.
 - **More than Markdown.** Plain text (`.txt`, `.log`) is edited and saved as plain text. Jupyter notebooks (`.ipynb`), tables (`.csv`, `.tsv`), data files (JSON, YAML, TOML, XML) and code files open as a read-only page you can read, search and export; **Convert to Markdown** in the document menu turns one into a new document. Notebooks can hide code or outputs. Web pages (`.html`) are converted to Markdown when opened. MDX opens as Markdown.
 - **Save back to the file you opened.** In Chrome and Edge, a file opened with **Open file from computer…** (or by double-clicking it in the installed app) is saved back to that same file, with a check that no other program changed it meanwhile.
+- **Footnotes and reference links kept as written.** `[^1]` footnotes, `[text][label]` links and their `[label]: url` lines stay in the form you wrote them; nothing is rewritten into inline links on save. Add a footnote with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd>.
+- **Callouts.** `> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING` and `CAUTION` (GitHub) and Obsidian's `> [!tip]- Title` are drawn as coloured boxes. Type `[!TIP]` at the start of a quote, or pick one from Insert.
+- **Outline and table of contents.** A sidebar lists the headings and marks the section you are in (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>). A `[[toc]]` line becomes a clickable table of contents in the editor and every export.
+- **Focus and typewriter modes** in More: dim everything but the paragraph you are writing (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>J</kbd>), and keep the line you are typing in the middle of the window.
+- **Copy as formatted text** from the document menu or the right-click menu: pastes with headings, lists, tables, links and equations into mail, Google Docs, Word and chat apps (Markdown goes along as the plain-text version).
+- **Recent files** at the bottom of the document menu.
+- **Changes made elsewhere are picked up.** In folder mode, and for a file opened from the computer, a file changed by another program, a sync client or git is reloaded when you have no unsaved changes (Undo brings your previous text back), and you are asked which version to keep when you do.
 - **Two places to keep files.** A **browser library** that works everywhere, or **folder mode** to edit a real folder on your computer (Chrome, Edge and other Chromium browsers).
 - **Images** are stored beside the document in `assets/`, so the Markdown stays small and portable. Paste or drop them in.
 - **Works offline** and installs as an app. Installed copies can be chosen as the opener for every type above, and a file opened while the app is running goes to the open window.
@@ -212,6 +219,8 @@ The host only ever serves files. After the page has loaded there is no network t
 | Move block up · down | <kbd>Alt</kbd>+<kbd>↑</kbd> · <kbd>↓</kbd> | <kbd>⌥</kbd>+<kbd>↑</kbd> · <kbd>↓</kbd> |
 | Bold · Italic · Link | <kbd>Ctrl</kbd>+<kbd>B</kbd> · <kbd>I</kbd> · <kbd>K</kbd> | <kbd>⌘</kbd>+<kbd>B</kbd> · <kbd>I</kbd> · <kbd>K</kbd> |
 | Export PDF | <kbd>Ctrl</kbd>+<kbd>P</kbd> | <kbd>⌘</kbd>+<kbd>P</kbd> |
+| Footnote | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> | <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>N</kbd> |
+| Outline sidebar · Focus mode | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> · <kbd>J</kbd> | <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>O</kbd> · <kbd>J</kbd> |
 | Lock · unlock (view only) | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> | <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> |
 | Every shortcut | <kbd>Ctrl</kbd>+<kbd>/</kbd> | <kbd>⌘</kbd>+<kbd>/</kbd> |
 
@@ -238,8 +247,9 @@ Ideas that fit the "no server" rule, roughly in order. Open an issue to nudge on
 
 - [x] Find and replace
 - [x] Lock: a read-only view mode
-- [ ] Table of contents block and outline sidebar
-- [ ] Footnotes and reference-style links
+- [x] Table of contents block and outline sidebar
+- [x] Footnotes and reference-style links
+- [x] Callouts, focus mode, copy as formatted text, recent files
 - [ ] Import from `.docx`
 - [x] Re-draw diagrams when the theme changes
 - [ ] Optional sync through a user-supplied Git repository

@@ -23,6 +23,8 @@ import { placeholderPlugin, trailingParagraphPlugin, clipboardPlugin, lockPlugin
 import { slashPlugin, selectionBarPlugin, linkBarPlugin, tableControlsPlugin, tableNormalizePlugin } from "./ui-plugins.js";
 import { nodeViews, openMathEditor } from "./nodeviews.js";
 import { findPlugin } from "./find-plugin.js";
+import { TocView, tocPlugin } from "./toc.js";
+import { focusPlugin } from "./focus-plugin.js";
 
 /**
  * Creates an editor state for a Markdown text.
@@ -58,6 +60,8 @@ export function createState(markdown, app, opts = {}) {
     highlightPlugin(),
     findPlugin(),
     detailsPlugin(),
+    tocPlugin(),
+    focusPlugin(app),
     placeholderPlugin(),
     trailingParagraphPlugin(),
     clipboardPlugin(),
@@ -93,7 +97,7 @@ export function createState(markdown, app, opts = {}) {
 export function createEditor(mount, markdown, app) {
   const view = new EditorView(mount, {
     state: createState(markdown, app),
-    nodeViews: { ...nodeViews, table: (node) => new TableView(node, 48) },
+    nodeViews: { ...nodeViews, table: (node) => new TableView(node, 48), toc: (node, v) => new TocView(node, v) },
     // View mode: app.locked makes the document read-only (see lockPlugin). Re-read by view.setProps({}).
     editable: () => !app.locked,
     attributes: { class: "doc-body", spellcheck: "true", "aria-label": "Document", role: "textbox", "aria-multiline": "true" },

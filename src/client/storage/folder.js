@@ -82,6 +82,14 @@ export class FolderBackend {
     } catch (e) { throw friendly(e); }
   }
 
+  // The file's date, without reading it or asking for access: null when it can't be read now.
+  async stat(path) {
+    try {
+      if (this.handle.queryPermission && (await this.handle.queryPermission({ mode: "read" })) !== "granted") return null;
+      return (await (await this.fileHandle(checkDocPath(path))).getFile()).lastModified;
+    } catch { return null; }
+  }
+
   async write(path, content, baseMtime, force = false) {
     const p = checkDocPath(path);
     if (typeof content !== "string") throw fail(400, "Missing content");
