@@ -50,12 +50,44 @@ export function placeholderPlugin() {
 export function trailingParagraphPlugin() {
   return new Plugin({
     appendTransaction(trs, oldState, state) {
-      if (!trs.some((t) => t.docChanged)) return null;
+      if (!trs.some((t) => t.docChanged) || state.doc.attrs.mode === "text") return null;
       const last = state.doc.lastChild;
       if (last && last.type === N.paragraph) return null;
       return state.tr.insert(state.doc.content.size, N.paragraph.create()).setMeta("addToHistory", false);
     }
   });
+}
+
+/**
+ * A plain-text document stays one block of text: changes that would add other blocks (an image drop,
+ * leaving the text with Mod-Enter, a block shortcut) are refused, so the file saves back as text.
+ */
+export function textModePlugin() {
+  return new Plugin({
+    filterTransaction(tr, state) {
+      if (!tr.docChanged || state.doc.attrs.mode !== "text") return true;
+      const d = tr.doc;
+      return d.childCount === 1 && !!d.firstChild.type.spec.code;
+    }
+  });
+}
+
+/**
+ * A plain-text document: one code block holding the text (line endings as \n; the caller keeps the
+ * file's own line endings and puts them back when saving).
+ * @param {string} text
+ * @param {string} [language]  highlight.js language, "" for none
+ */
+export function textDoc(text, language = "") {
+  const t = String(text).replace(/\r\n?/g, "\n");
+  return schema.node("doc", { mode: "text" }, [schema.nodes.code_block.create({ language }, t ? schema.text(t) : null)]);
+}
+// The exact text of a plain-text document (or the text of any document, one line per text block).
+export function getText(doc) {
+  if (doc.childCount === 1 && doc.firstChild.type.spec.code) return doc.firstChild.textContent;
+  const lines = [];
+  doc.descendants((n) => { if (n.isTextblock) { lines.push(n.textContent); return false; } return true; });
+  return lines.join("\n");
 }
 
 /* ---------- lock (view mode) ---------- */

@@ -18,8 +18,9 @@
  * Errors carry an HTTP-style `status` (404 missing, 409 conflict, 400 bad input, 413 too large, 507 full)
  * so the shell can react without knowing which backend failed.
  */
-export const TEXT_EXT = /\.(md|markdown|txt)$/i;
-export const MD_EXT = /\.(md|markdown)$/i;
+import { isOpenable } from "../../shared/formats.js";
+export { isOpenable };
+export const MD_EXT = /\.(md|markdown|mdx)$/i;
 // Image types the editor can store, and the extension used for each (taken from the type, never from the
 // uploaded name, so "x.exe" sent as a PNG is stored as x.png).
 export const IMAGE_EXT = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/avif": ".avif", "image/svg+xml": ".svg", "image/bmp": ".bmp" };
@@ -52,7 +53,7 @@ export function checkDocPath(path) {
   if (parts.some((p) => /[. ]$/.test(p))) throw fail(400, "Names cannot end with a dot or a space");
   if (parts.some((p) => RESERVED.test(p))) throw fail(400, "“" + parts.find((p) => RESERVED.test(p)) + "” is a name Windows reserves; choose another");
   if (parts.some((p) => new TextEncoder().encode(p).length > 255)) throw fail(400, "Each part of the name can be at most 255 bytes long");
-  if (!TEXT_EXT.test(clean)) throw fail(400, "Save as a .md, .markdown or .txt file");
+  if (!isOpenable(clean)) throw fail(400, "Use a file type the editor opens, such as .md or .txt");
   return clean;
 }
 // Device names Windows reserves, with or without an extension ("con", "CON.md", "lpt1.txt").

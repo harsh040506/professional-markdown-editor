@@ -27,7 +27,11 @@ import { TextSelection, NodeSelection, AllSelection } from "prosemirror-state";
 import { undo, redo, undoDepth, redoDepth } from "prosemirror-history";
 import { h, svg, $, debounce, load, save as saveLocal, keys as localKeys, MOD } from "../ui/dom.js";
 import { menuFromButton, toast, confirmDialog, promptDialog, closeAllPopovers, openPopover, buildMenu } from "../ui/overlay.js";
-import { createEditor, createState, getMarkdown } from "../editor/editor.js";
+import { createEditor, createState, getMarkdown, getText, textDoc } from "../editor/editor.js";
+import { formatOf, languageOf, stripKnownExt, isOpenable, isEditable, extOf, ACCEPT, FORMATS } from "../../shared/formats.js";
+import { notebookToMarkdown, tableToMarkdown, codeToMarkdown } from "../../shared/convert.js";
+import { DOMParser as PMDOMParser } from "prosemirror-model";
+import { convertPastedMath } from "../editor/paste-math.js";
 import { detailsKey } from "../editor/details-plugin.js";
 import { insertItems, TURN_INTO, turnIntoRun } from "../editor/blocks.js";
 import * as C from "../editor/commands.js";
@@ -42,10 +46,11 @@ import { openExportDialog, exportMarkdown } from "./exporter.js";
 import { openLinkEditor, showShortcuts, imageFromFile } from "./dialogs.js";
 import { openHistory } from "./history.js";
 import { looksLikeMarkdown } from "../editor/plugins.js";
-import { parseMarkdown } from "../markdown.js";
+import { parseMarkdown, serializeMarkdown } from "../markdown.js";
 import { Slice } from "prosemirror-model";
 import { SAMPLE } from "./sample.js";
 import { checkDocPath, MAX_FILE, samePathIgnoringCase, freePath } from "../storage/common.js";
+import { getMeta, setMeta } from "../storage/idb.js";
 import { frontMatterFields } from "../../shared/md.js";
 import { openFind } from "../editor/find-plugin.js";
 import { redrawDiagrams } from "../editor/nodeviews.js";
@@ -62,6 +67,11 @@ const doc = {
   path: null,          // path in the current storage, or null for an untitled/local doc
   name: "Untitled.md", // file name: the last part of path, or the untitled document's own name
   named: false,        // an untitled document the user named (Rename, or a file opened from the computer)
+  mode: "markdown",    // "markdown", "text" (a plain-text file, saved as typed) or "view" (read-only page)
+  format: "markdown",  // format id from shared/formats.js
+  eol: "\n",           // a plain-text file's line endings, put back on save
+  viewSource: null,    // a view's original file text (what counts as "saved" for it)
+  handle: null,        // the file on this computer it was opened from (Chromium), so Save writes back to it
   mtime: null,         // storage mtime when loaded (conflict check)
   savedMarkdown: "",   // what is stored, as the editor would write it (the baseline for "dirty")
   dirty: false         // the editor's Markdown differs from savedMarkdown
@@ -107,7 +117,7 @@ function updateLarge() { view.dom.toggleAttribute("data-large", view.state.doc.c
 // The file name is the document's identity: a saved document is shown under its file name, whatever its
 // first heading says. Only an untitled document that was never named takes its title from its content
 // (front matter "title:", else the first heading), and only while the headingNames setting is on.
-const stripExt = (name) => name.replace(/\.(md|markdown|txt)$/i, "");
+const stripExt = (name) => stripKnownExt(name);
 // The title written by the document itself: front matter "title:", else its first heading, else "".
 function contentTitle() {
   const d = view.state.doc;
@@ -125,6 +135,15 @@ function docTitle() {
   if (doc.named) return stripExt(doc.name);
   return (settings.headingNames && contentTitle()) || "Untitled";
 }
+// What Save writes: the Markdown, a plain-text file's exact text (with its own line endings), or for a
+// read-only view the file as it was opened.
+function docText() {
+  if (doc.mode === "text") { const t = getText(view.state.doc); return doc.eol === "\n" ? t : t.replace(/\n/g, doc.eol); }
+  if (doc.mode === "view") return doc.viewSource;
+  return getMarkdown(view);
+}
+// A stored text (a draft or a version) as document content of the open document's kind.
+const contentFor = (text) => (doc.mode === "text" ? textDoc(text, languageOf(doc.name)).content : parseMarkdown(text).content);
 // Characters that are invalid in file names on some system are replaced, and the length kept sensible.
 const safeBase = (t) => t.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(0, 80) || "Untitled";
 // Base name for downloads, exports and the first Save: the file name without its extension.
@@ -135,9 +154,18 @@ function refreshTitle() {
   $("#doc-title-text").textContent = t;
   document.title = (doc.dirty ? "• " : "") + t + " — Professional Markdown Editor";
   const st = $("#save-state");
-  if (!doc.path) { st.textContent = doc.dirty ? "Draft" : ""; st.dataset.state = doc.dirty ? "draft" : ""; }
-  else { st.textContent = doc.dirty ? "Unsaved changes" : "Saved"; st.dataset.state = doc.dirty ? "dirty" : "saved"; }
-  st.dataset.tip = doc.path ? (doc.dirty ? "Press " + MOD + "+S to save " + doc.path : "Saved to " + doc.path) : "Kept in this browser until you save it as a file";
+  if (doc.mode === "view") { st.textContent = "Read only"; st.dataset.state = "saved"; st.dataset.tip = "A read-only page. Convert it to Markdown from the document menu to edit."; }
+  else if (doc.handle && !doc.path) {
+    st.textContent = doc.dirty ? "Unsaved changes" : "Saved"; st.dataset.state = doc.dirty ? "dirty" : "saved";
+    st.dataset.tip = doc.dirty ? "Press " + MOD + "+S to save " + doc.handle.name + " on your computer" : "Saved to " + doc.handle.name + " on your computer";
+  } else {
+    if (!doc.path) { st.textContent = doc.dirty ? "Draft" : ""; st.dataset.state = doc.dirty ? "draft" : ""; }
+    else { st.textContent = doc.dirty ? "Unsaved changes" : "Saved"; st.dataset.state = doc.dirty ? "dirty" : "saved"; }
+    st.dataset.tip = doc.path ? (doc.dirty ? "Press " + MOD + "+S to save " + doc.path : "Saved to " + doc.path) : "Kept in this browser until you save it as a file";
+  }
+  // the name is the file name; when the document's own title differs, the tooltip shows it
+  const inner = doc.mode === "markdown" ? contentTitle() : "";
+  $("#doc-title").dataset.tip = inner && inner !== t ? "Title: " + inner : "Document, outline and files";
 }
 
 /* ---------- drafts: every change is kept in the browser, so nothing is lost ---------- */
@@ -153,9 +181,13 @@ const draftKey = () => "draft:" + (doc.path ? store.id + ":" + doc.path : "untit
 let draftWarned = false;
 function writeDraft(markdown) {
   if (!view) return;
-  const keep = doc.dirty || (!doc.path && doc.named);
-  const rec = keep ? { markdown: markdown != null ? markdown : getMarkdown(view), at: Date.now(), base: doc.mtime } : null;
+  if (doc.mode === "view") return;
+  const keep = doc.dirty || (!doc.path && (doc.named || !!doc.handle));
+  const rec = keep ? { markdown: markdown != null ? markdown : docText(), at: Date.now(), base: doc.mtime } : null;
   if (rec && !doc.path && doc.named) { rec.name = doc.name; rec.named = true; }
+  // a file opened from this computer: its handle is kept in the browser database (rememberHandle), and
+  // `clean` says whether the draft is the file's own text
+  if (rec && doc.handle) { rec.handle = true; rec.clean = !doc.dirty; }
   const ok = saveLocal(draftKey(), rec);
   if (!ok && doc.dirty && !draftWarned) {
     draftWarned = true;
@@ -170,7 +202,7 @@ function flushDraft() {
   if (!view) return;
   try {
     checkDirty.cancel(); storeDraft.cancel();
-    const md = getMarkdown(view);
+    const md = docText();
     const dirty = md !== doc.savedMarkdown;
     if (dirty !== doc.dirty) { doc.dirty = dirty; refreshTitle(); }
     writeDraft(md);
@@ -194,7 +226,7 @@ const updateCount = debounce(() => {
 // Comparing the whole document with the saved text is too slow per keystroke on big files:
 // mark dirty at once, then confirm after a pause in typing.
 const checkDirty = debounce(() => {
-  const dirty = getMarkdown(view) !== doc.savedMarkdown;
+  const dirty = docText() !== doc.savedMarkdown;
   if (dirty !== doc.dirty) { doc.dirty = dirty; refreshTitle(); }
   storeDraft();
 }, 700);
@@ -235,8 +267,15 @@ function applyLock() {
   lock.replaceChildren(svg(on ? "Lock" : "Unlock", 16), ...(on ? [h("span", null, "View only")] : []));
   updateUndo();
 }
+// A read-only view (notebook, table, data or code file) is always locked; settings.locked is the
+// user's own choice for everything else.
+function syncLock() {
+  const want = !!settings.locked || doc.mode === "view";
+  if (want !== app.locked) { app.locked = want; applyLock(); }
+}
 app.setLocked = async (on) => {
   on = !!on;
+  if (!on && doc.mode === "view") { viewOnlyNotice(); return; }
   if (on === app.locked) return;
   if (on) {
     // An open equation editor lives in the document; let it save its text before the document locks
@@ -266,14 +305,17 @@ const refuseWhenLocked = () => { if (!app.locked) return false; toast("The docum
  */
 function setDocument(markdown, meta) {
   docGen++;
-  Object.assign(doc, { path: null, name: "Untitled.md", named: false, mtime: null }, meta);
+  Object.assign(doc, { path: null, name: "Untitled.md", named: false, mtime: null, mode: "markdown", format: "markdown", eol: "\n", viewSource: null, handle: null }, meta);
   setCurrentFile(doc.path);
   doc.savedMarkdown = meta.savedMarkdown != null ? meta.savedMarkdown : markdown;
   closeAllPopovers("doc");
-  view.updateState(createState(markdown, app));
+  view.updateState(createState(markdown, app, { mode: doc.mode === "text" ? "text" : "markdown", language: doc.mode === "text" ? languageOf(doc.name) : "" }));
+  view.dom.dataset.mode = doc.mode;
+  view.dom.dataset.format = doc.format;
+  syncLock();
   applyDocSettings();
   // normalise: what the editor would save is the baseline for "unsaved changes"
-  const normal = getMarkdown(view);
+  const normal = docText();
   if (meta.savedMarkdown == null) doc.savedMarkdown = normal;
   doc.dirty = normal !== doc.savedMarkdown;
   refreshTitle(); updateCount(); updateUndo();
@@ -286,8 +328,8 @@ function setDocument(markdown, meta) {
 // Asks before leaving a file with unsaved changes. Resolves true when it is fine to continue.
 async function confirmDiscard() {
   if (!doc.dirty) return true;
-  if (!doc.path) return true; // untitled drafts stay in the browser
-  return confirmDialog({ title: "Discard unsaved changes?", message: "“" + doc.path + "” has changes that are not saved. They are kept as a draft in this browser.", confirm: "Discard", danger: true });
+  if (!doc.path && !doc.handle) return true; // untitled drafts stay in the browser
+  return confirmDialog({ title: "Discard unsaved changes?", message: "“" + (doc.path || doc.name) + "” has changes that are not saved. They are kept as a draft in this browser.", confirm: "Discard", danger: true });
 }
 
 /**
@@ -305,8 +347,8 @@ app.openPath = async (path, { skipConfirm = false } = {}) => {
     if (gen !== docGen) return; // another document was opened while this one was being read
     if (f.content.length > MAX_FILE) throw Object.assign(new Error("the file is too large to edit here (over 50 MB)"), { status: 413 });
     const draft = load("draft:" + store.id + ":" + path, null);
-    setDocument(f.content, { path: f.path, name: f.path.split("/").pop(), mtime: f.mtime, savedMarkdown: null });
-    if (draft && draft.markdown && draft.markdown !== doc.savedMarkdown) {
+    if (!openContent(f.content, { path: f.path, name: f.path.split("/").pop(), mtime: f.mtime })) return;
+    if (doc.mode !== "view" && draft && draft.markdown && draft.markdown !== doc.savedMarkdown) {
       const opened = docGen;
       const changedSince = draft.base != null && f.mtime != null && draft.base !== f.mtime;
       toast("You have unsaved changes from " + new Date(draft.at).toLocaleString() + "." + (changedSince ? " The file has been saved since then." : ""), {
@@ -314,19 +356,96 @@ app.openPath = async (path, { skipConfirm = false } = {}) => {
           if (opened !== docGen) return; // the user has moved to another document meanwhile
           if (refuseWhenLocked()) return;
           // as one undoable change on top of the file, so Undo shows the saved text again
-          replaceDocument(parseMarkdown(draft.markdown).content);
+          replaceDocument(contentFor(draft.markdown));
         } }
       });
     }
   } catch (e) { toast("Could not open " + path + ": " + e.message, { kind: "error", timeout: 6000 }); }
 };
 
-// Opens text that did not come from storage (a dropped or picked local file) as an unsaved,
-// untitled document; Save then asks where to put it.
-app.openText = async (text, name) => {
+/**
+ * Shows a file's text in the way its type calls for (shared/formats.js): Markdown and plain text for
+ * editing, notebooks, tables, data and code as a read-only page, and a web page converted to a new
+ * Markdown document. Returns false when the file could not be shown (the current document stays).
+ * @param {string} text
+ * @param {{path?: string|null, name: string, mtime?: number|null, handle?: FileSystemFileHandle|null, named?: boolean}} meta
+ */
+function openContent(text, meta) {
+  const fmt = formatOf(meta.name) || FORMATS[0];
+  const base = { path: meta.path || null, name: meta.name, mtime: meta.mtime ?? null, handle: meta.handle || null, named: !!meta.named, format: fmt.id };
+  if (fmt.mode === "convert") {
+    let md;
+    try { md = htmlToMarkdown(text); } catch (e) { toast("Could not convert “" + meta.name + "”: " + e.message, { kind: "error", timeout: 6000 }); return false; }
+    setDocument(md, { name: stripKnownExt(meta.name) + ".md", named: true, savedMarkdown: "" });
+    storeDraft();
+    toast("Converted “" + meta.name + "” to Markdown. Save it to keep it.", { kind: "success", timeout: 6000 });
+    return true;
+  }
+  if (fmt.mode === "view") {
+    let md;
+    try { md = viewMarkdown(fmt, meta.name, text); } catch (e) { toast("Could not show “" + meta.name + "”: " + e.message, { kind: "error", timeout: 6000 }); return false; }
+    setDocument(md, { ...base, mode: "view", viewSource: text, savedMarkdown: text });
+    viewOnlyNotice();
+    return true;
+  }
+  if (fmt.mode === "text") {
+    setDocument(text, { ...base, mode: "text", eol: /\r\n/.test(text) ? "\r\n" : "\n", savedMarkdown: null });
+    return true;
+  }
+  setDocument(text, { ...base, savedMarkdown: null });
+  return true;
+}
+// The read-only page for a notebook, table, data or code file, as Markdown.
+function viewMarkdown(fmt, name, text) {
+  if (fmt.id === "notebook") return notebookToMarkdown(text, { code: settings.nbCode !== false, outputs: settings.nbOutputs !== false }).markdown;
+  if (fmt.id === "table") return tableToMarkdown(text, /\.tsv$/i.test(name) ? "\t" : ",").markdown;
+  return codeToMarkdown(text, languageOf(name));
+}
+// A web page as Markdown, through the same rules that clean pasted HTML: scripts, styles and frames are
+// dropped and the schema keeps only what it knows. DOMParser builds an inert document (nothing runs or loads).
+function htmlToMarkdown(html) {
+  const d = new DOMParser().parseFromString(html, "text/html");
+  d.querySelectorAll("script, style, noscript, template, iframe, object, embed, link, meta").forEach((e) => e.remove());
+  const node = PMDOMParser.fromSchema(schema).parse(d.body);
+  const slice = convertPastedMath(new Slice(node.content, 0, 0), schema);
+  return serializeMarkdown(schema.topNodeType.createAndFill(null, slice.content) || node);
+}
+// Said each time a read-only view opens, and when someone tries to edit or save one.
+function viewOnlyNotice() {
+  const kind = (FORMATS.find((f) => f.id === doc.format) || {}).label || "This file";
+  toast(kind + " files open as a read-only page. Export it, or convert it to Markdown to edit.", { timeout: 7000, action: { label: "Convert to Markdown", run: () => app.convertToMarkdown() } });
+}
+
+// Opens text that did not come from storage (a dropped or picked local file). With a file handle
+// (Chromium), Save writes back to that file; without one, Save asks where to put it.
+app.openText = async (text, name, handle = null, mtime = null) => {
   if (!(await confirmDiscard())) return;
-  setDocument(text, { path: null, name: name || "Untitled.md", named: !!name, savedMarkdown: null });
+  if (!openContent(text, { name: name || "Untitled.md", named: !!name, handle, mtime })) return;
+  if (doc.mode === "view") return;
+  if (handle) { rememberHandle(handle); writeDraft(); return; }
   doc.dirty = true; refreshTitle(); storeDraft();
+};
+// "Convert to Markdown": the open view or plain-text file becomes a new, unsaved Markdown document named
+// after it. The original file is left as it is.
+app.convertToMarkdown = async () => {
+  if (doc.mode === "markdown") return;
+  const md = doc.mode === "view" ? getMarkdown(view) : getText(view.state.doc);
+  const name = stripKnownExt(doc.name) + ".md";
+  if (doc.mode === "text" && !(await confirmDiscard())) return;
+  setDocument(md, { name, named: true, savedMarkdown: "" });
+  storeDraft();
+  toast("Converted to Markdown as “" + name + "”. Save it to keep it.", { kind: "success", timeout: 6000 });
+};
+
+// The notebook view's two options (code cells, outputs) apply to the open notebook at once and are
+// remembered for the next one; they also shape Convert to Markdown and every export.
+app.setNotebookOption = (key) => {
+  settings[key] = settings[key] === false; saveSettings();
+  if (doc.format !== "notebook" || doc.mode !== "view") return;
+  const keep = { path: doc.path, name: doc.name, mtime: doc.mtime, handle: doc.handle, named: doc.named };
+  const top = $("#scroller").scrollTop;
+  try { setDocument(viewMarkdown(FORMATS.find((f) => f.id === "notebook"), doc.name, doc.viewSource), { ...keep, format: "notebook", mode: "view", viewSource: doc.viewSource, savedMarkdown: doc.viewSource }); } catch (e) { toast(e.message, { kind: "error" }); }
+  $("#scroller").scrollTop = top;
 };
 
 // Starts an empty untitled document.
@@ -349,6 +468,12 @@ app.newDoc = async () => {
 // would report a false "File changed" conflict.
 let saving = null;
 app.save = async (opts = {}) => {
+  if (doc.mode === "view") { viewOnlyNotice(); return false; }
+  if (!doc.path && doc.handle) {
+    while (saving) { await saving; if (!doc.handle || (!doc.dirty && !opts.force)) return; }
+    saving = writeHandle(opts).finally(() => { saving = null; });
+    return saving;
+  }
   if (!doc.path) return app.saveAs();
   while (saving) {
     await saving;
@@ -357,8 +482,46 @@ app.save = async (opts = {}) => {
   saving = writeDoc(opts).finally(() => { saving = null; });
   return saving;
 };
+
+/* ---------- files opened from this computer (Chromium keeps a handle, so Save writes back) ---------- */
+// The handle is kept in the browser database, so after a reload the untitled draft of that file can
+// still be saved back to it (the browser asks for permission again).
+function rememberHandle(handle) { setMeta("openfile", handle).catch(() => {}); }
+// Writes the document back to the file it was opened from. Like a save to storage, it checks that the
+// file was not changed by another program since it was opened, and asks before overwriting.
+async function writeHandle(opts) {
+  const handle = doc.handle, gen = docGen, text = docText();
+  const t = toast("Saving…", { kind: "busy", timeout: 0 });
+  try {
+    if ((await handle.queryPermission({ mode: "readwrite" })) !== "granted" && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") {
+      throw Object.assign(new Error("the browser was not allowed to write to " + handle.name), { status: 403 });
+    }
+    const before = await handle.getFile();
+    if (!opts.force && doc.mtime != null && before.lastModified !== doc.mtime) {
+      t.dismiss();
+      const ok = await confirmDialog({ title: "File changed", message: "“" + handle.name + "” was changed on your computer after you opened it. Overwrite it with your version?", confirm: "Overwrite", danger: true });
+      if (ok && gen === docGen) return writeHandle({ force: true });
+      return false;
+    }
+    const w = await handle.createWritable();
+    await w.write(text);
+    await w.close();
+    const after = await handle.getFile();
+    if (gen !== docGen || doc.handle !== handle) { t.update("Saved " + handle.name, "success", 1600); return true; }
+    doc.mtime = after.lastModified; doc.savedMarkdown = text;
+    doc.dirty = docText() !== text;
+    writeDraft();
+    refreshTitle();
+    t.update("Saved " + handle.name + " on your computer", "success", 1800);
+    return true;
+  } catch (e) {
+    console.error("Save failed", e);
+    t.update("Could not save to " + handle.name + ": " + e.message + ". Your changes are kept as a draft in this browser; Save as… stores a copy here.", "error", 10000);
+    return false;
+  }
+}
 async function writeDoc(opts) {
-  const md = getMarkdown(view);
+  const md = docText();
   const gen = docGen, path = doc.path;
   const t = toast("Saving…", { kind: "busy", timeout: 0 });
   try {
@@ -366,7 +529,7 @@ async function writeDoc(opts) {
     if (gen !== docGen || path !== doc.path) { t.update("Saved " + path, "success", 1600); return true; } // the user moved on meanwhile
     doc.mtime = r.mtime; doc.savedMarkdown = md;
     // typing that happened while the file was written is still unsaved, and stays in the draft
-    doc.dirty = getMarkdown(view) !== md;
+    doc.dirty = docText() !== md;
     writeDraft();
     saveLocal("last", { path, store: store.id }); // so a reload reopens this document
     refreshTitle();
@@ -393,18 +556,22 @@ async function writeDoc(opts) {
 
 // Saves under a new path (".md" is added when no Markdown extension is given). If the save does not
 // happen (cancelled overwrite, error), the document keeps its previous path.
-const withExt = (v) => (/\.(md|markdown|txt)$/i.test(v) ? v : v + ".md");
+const defaultExt = () => (doc.mode === "text" ? "." + (extOf(doc.name) || "txt") : ".md");
+const withExt = (v) => (isEditable(v) ? v : v + defaultExt());
 app.saveAs = async () => {
   if (saving) await saving;
-  const suggestion = doc.path || (doc.named && /\.(md|markdown|txt)$/i.test(doc.name) ? doc.name : fileBase() + ".md");
+  if (doc.mode === "view") await app.convertToMarkdown(); // a view is saved as its Markdown
+  if (doc.mode === "view") return;
+  const suggestion = doc.path || (doc.named && isEditable(doc.name) ? doc.name : fileBase() + defaultExt());
   const folder = store.kind === "folder";
   const path = await promptDialog({
     title: "Save as", label: folder ? "File path inside " + store.rootName : "Name in your browser library (use / for folders)", value: suggestion, confirm: "Save",
     // the same rules storage applies, checked here so the dialog can say what is wrong and stay open
-    validate: (v) => { if (!v) return "Enter a file name"; try { checkDocPath(withExt(v)); return ""; } catch (e) { return e.message; } }
+    validate: (v) => { if (!v) return "Enter a file name"; if (!isEditable(withExt(v))) return "Save as Markdown (.md) or plain text (.txt)"; try { checkDocPath(withExt(v)); return ""; } catch (e) { return e.message; } }
   });
   if (!path) return;
   const target = checkDocPath(withExt(path));
+  if (!(await confirmKindChange(doc.mode, target))) return;
   const prevPath = doc.path, prevMtime = doc.mtime;
   if (prevPath && dirname(prevPath) !== dirname(target)) await relocateImages(prevPath, target);
   doc.path = target; doc.mtime = null;
@@ -413,11 +580,22 @@ app.saveAs = async () => {
   const ok = await saving;
   if (!ok) { doc.path = prevPath; doc.mtime = prevMtime; setCurrentFile(prevPath); }
   else {
-    doc.name = target.split("/").pop(); doc.named = false;
+    doc.name = target.split("/").pop(); doc.named = false; doc.handle = null;
     if (!prevPath) saveLocal("draft:untitled", null);
+    // saved as the other kind (Markdown <-> plain text): show it the way it will open from now on
+    if (formatOf(target).mode !== doc.mode) openContent(doc.savedMarkdown, { path: target, name: doc.name, mtime: doc.mtime });
   }
   refreshTitle();
 };
+// Saving or renaming a Markdown file as plain text (or the other way round) changes how it opens: a .txt
+// file shows its text as typed, Markdown symbols and all. Asks first. Resolves true to go ahead.
+function confirmKindChange(mode, target) {
+  const to = formatOf(target).mode;
+  if (to === mode || !(mode === "markdown" || mode === "text") || !(to === "markdown" || to === "text")) return Promise.resolve(true);
+  return confirmDialog(to === "text"
+    ? { title: "Save as plain text?", message: "“" + target + "” will open as plain text, showing the Markdown symbols (# ** -) instead of formatting.", confirm: "Use plain text" }
+    : { title: "Save as Markdown?", message: "“" + target + "” will open as Markdown, so symbols such as # or * in the text become formatting.", confirm: "Use Markdown" });
+}
 // Save As into another folder: images stored beside the old document ("assets/pic.png") would no longer
 // resolve from the new place, so each one is copied beside the new document and its link updated, as
 // one undoable change. Images that cannot be read are left as they are.
@@ -499,7 +677,7 @@ async function insertImageFile(file) {
 app.pickImage = () => imageInput.click();
 
 // Hidden file input behind "Open file from computer" (also used by the Open dialog).
-const openLocal = h("input", { type: "file", accept: ".md,.markdown,.txt,text/markdown,text/plain", class: "visually-hidden", tabindex: "-1", "aria-hidden": "true" });
+const openLocal = h("input", { type: "file", accept: ACCEPT, class: "visually-hidden", tabindex: "-1", "aria-hidden": "true" });
 openLocal.addEventListener("change", () => {
   const f = openLocal.files && openLocal.files[0];
   openLocal.value = "";
@@ -507,12 +685,16 @@ openLocal.addEventListener("change", () => {
 });
 // Opens a File from the computer (picker, drop, or the operating system's "Open with") as an untitled
 // document. Refuses what would freeze the tab or show garbage: files over 50 MB and binary files.
-async function openFileObject(file) {
+async function openFileObject(file, handle = null) {
+  if (!isOpenable(file.name)) { toast("“" + file.name + "” is not a type the editor opens.", { kind: "error", timeout: 6000 }); return; }
   if (file.size > MAX_FILE) { toast("“" + file.name + "” is too large to open (over 50 MB).", { kind: "error", timeout: 6000 }); return; }
   let text;
   try { text = await file.text(); } catch (e) { toast("Could not read “" + file.name + "”: " + e.message, { kind: "error", timeout: 6000 }); return; }
   if (text.includes("\u0000")) { toast("“" + file.name + "” is not a text file.", { kind: "error", timeout: 6000 }); return; }
-  app.openText(text.replace(/^﻿/, ""), file.name);
+  // a handle is kept only for files that are edited in their own format, so Save writes back to them
+  // (with the file's modified time, so a later save can tell whether another program changed it meanwhile)
+  const keep = handle && isEditable(file.name) ? handle : null;
+  app.openText(text.replace(/^﻿/, ""), file.name, keep, keep ? file.lastModified : null);
 }
 
 /* ---------- other dialogs ---------- */
@@ -524,7 +706,7 @@ app.showHistory = () => {
   openHistory(app, doc.path, (markdown) => {
     if (refuseWhenLocked()) return;
     // one undoable change, so the current text is never lost
-    replaceDocument(parseMarkdown(markdown).content);
+    replaceDocument(contentFor(markdown));
   });
 };
 // Replaces the whole document as one undoable change. The cursor goes to the start and nothing is
@@ -539,6 +721,7 @@ app.showShortcuts = () => showShortcuts();
 // Exports: Markdown is a plain download; PDF (print dialog), Word and HTML are built in this browser by
 // export/browser.js, after the dialog in app/exporter.js has collected the options.
 app.exportAs = (format) => {
+  if (format === "md" && doc.mode === "text") return downloadText(docText(), doc.name);
   if (format === "md") return exportMarkdown(view, fileBase());
   openExportDialog(format, { view, title: contentTitle() || docTitle(), base: fileBase(), settings, docPath: doc.path, nameKey: exportNameKey() });
 };
@@ -580,9 +763,11 @@ app.renamePath = async (path) => {
   try { listed = await store.list(); } catch { /* storage answers 409 below instead */ }
   const taken = listed.map((f) => f.path);
   const before = listed.find((f) => f.path === path);
-  const ext = (path.match(/\.(md|markdown|txt)$/i) || [""])[0];
+  const ext = extOf(path) ? "." + path.split(".").pop() : "";
   const slash = path.lastIndexOf("/") + 1;
-  const withOwnExt = (v) => (/\.(md|markdown|txt)$/i.test(v) ? v : v + (ext || ".md"));
+  const fromMode = (formatOf(path) || FORMATS[0]).mode;
+  // the extension stays unless another one the editor opens is typed
+  const withOwnExt = (v) => (isOpenable(v) ? v : v + (ext || ".md"));
   const folder = store.kind === "folder";
   const value = await promptDialog({
     title: "Rename", label: folder ? "New name (path inside " + store.rootName + ")" : "New name (use / for folders)",
@@ -592,6 +777,9 @@ app.renamePath = async (path) => {
       if (!v) return "Enter a name";
       let p;
       try { p = checkDocPath(withOwnExt(v)); } catch (e) { return e.message; }
+      // Markdown and plain text can switch (with a question); other types keep their kind
+      const toMode = formatOf(p).mode;
+      if (toMode !== fromMode && !(isEditable(p) && (fromMode === "markdown" || fromMode === "text"))) return "Keep the " + ext + " extension for this kind of file";
       if (p !== path && taken.some((t) => t !== path && samePathIgnoringCase(t, p))) return "“" + p + "” already exists. Try “" + freePath(p, taken) + "”.";
       return "";
     }
@@ -599,6 +787,7 @@ app.renamePath = async (path) => {
   if (!value) return null;
   const target = checkDocPath(withOwnExt(value));
   if (target === path) return null;
+  if (!(await confirmKindChange(fromMode, target))) return null;
   const isOpen = doc.path === path;
   let r;
   try { r = await store.rename(path, target); }
@@ -607,13 +796,16 @@ app.renamePath = async (path) => {
     return null;
   }
   moveLocalKeys(path, target);
-  if (isOpen) {
+  if (isOpen && formatOf(target).mode !== doc.mode && !doc.dirty) {
+    // now a different kind of file (Markdown <-> plain text): open it the way it will open from now on
+    try { const f = await store.read(target); openContent(f.content, { path: f.path, name: f.path.split("/").pop(), mtime: f.mtime }); } catch { followRename(path, target, r.mtime); }
+  } else if (isOpen) {
     followRename(path, target, r.mtime);
     // images saved beside the document would not resolve from another folder; copy them along and save
     if (dirname(path) !== dirname(target)) {
-      const text = getMarkdown(view);
+      const text = docText();
       await relocateImages(path, target);
-      if (getMarkdown(view) !== text) await app.save();
+      if (docText() !== text) await app.save();
     }
   }
   filesChannel && filesChannel.postMessage({ type: "renamed", store: store.id, from: path, to: target, mtime: r.mtime, fromMtime: before ? before.mtime : null });
@@ -624,19 +816,34 @@ app.renamePath = async (path) => {
 // (kept with its draft until it is saved).
 app.rename = async () => {
   if (doc.path) return app.renamePath(doc.path);
-  const current = doc.named ? doc.name : fileBase() + ".md";
-  const ext = (current.match(/\.(md|markdown|txt)$/i) || [""])[0];
+  if (doc.handle) { toast("A file on your computer is renamed in your file manager. Save as… keeps a copy under a new name here.", { timeout: 6000 }); return; }
+  const current = doc.named ? doc.name : fileBase() + defaultExt();
+  const ext = extOf(current) ? "." + current.split(".").pop() : "";
   const value = await promptDialog({
     title: "Name this document", label: "Name", value: current, select: [0, current.length - ext.length], confirm: "Rename",
     note: "Kept in this browser until you save it.",
-    validate: (v) => { if (!v) return "Enter a name"; if (v.includes("/") || v.includes("\\")) return "A name cannot contain / or \\"; try { checkDocPath(/\.(md|markdown|txt)$/i.test(v) ? v : v + ".md"); return ""; } catch (e) { return e.message; } }
+    validate: (v) => {
+      if (!v) return "Enter a name";
+      if (v.includes("/") || v.includes("\\")) return "A name cannot contain / or \\";
+      const n = isOpenable(v) ? v : v + (ext || ".md");
+      if (formatOf(n).mode !== doc.mode) return "Keep the " + (ext || ".md") + " extension";
+      try { checkDocPath(n); return ""; } catch (e) { return e.message; }
+    }
   });
   if (!value) return;
-  doc.name = /\.(md|markdown|txt)$/i.test(value) ? value : value + (ext || ".md");
+  doc.name = isOpenable(value) ? value : value + (ext || ".md");
   doc.named = true;
   writeDraft();
   refreshTitle();
 };
+
+// Downloads a plain-text file as it is.
+function downloadText(text, name) {
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" })), download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("Downloaded " + name, { kind: "success" });
+}
 
 /* ---------- where documents live: library, folder, or a single file ---------- */
 // Switching storage closes the current document (after asking about unsaved changes) and starts a fresh
@@ -654,8 +861,17 @@ async function switchStorage(change, then) {
 app.openFolder = () => switchStorage(() => store.openFolder(), () => app.openFiles());
 app.reconnectFolder = () => switchStorage(() => store.reconnectFolder(), () => app.openFiles());
 app.useLibrary = () => switchStorage(() => store.useLibrary(), () => app.openFiles());
-// "Open file from computer": a one-off file, opened as an untitled document (Save then stores it).
-app.openLocalFile = () => openLocal.click();
+// "Open file from computer". Where the browser offers the file picker API (Chromium), the file's
+// handle is kept, so Save writes back to it like a desktop editor; elsewhere it opens as an untitled
+// document and Save stores it in the library or folder.
+app.openLocalFile = async () => {
+  if (typeof window.showOpenFilePicker !== "function") { openLocal.click(); return; }
+  let handle;
+  try {
+    [handle] = await window.showOpenFilePicker({ id: "mde-open", types: [{ description: "Documents", accept: { "text/plain": ACCEPT.split(",") } }], excludeAcceptAllOption: false });
+  } catch (e) { if (e.name !== "AbortError") openLocal.click(); return; }
+  try { openFileObject(await handle.getFile(), handle); } catch (e) { toast("Could not open the file: " + e.message, { kind: "error", timeout: 6000 }); }
+};
 // A document was deleted from the Open dialog: if it is the open one, it becomes an untitled draft.
 app.onFileRenamed = (from, to) => followRename(from, to);
 app.onFileRemoved = (path) => {
@@ -706,10 +922,15 @@ function buildToolbar() {
       { label: "Open file from computer…", icon: "Import", run: () => app.openLocalFile() },
       ...(store.info().canPickFolder ? [{ label: store.kind === "folder" ? "Open another folder…" : "Open folder…", icon: "Folder", run: () => app.openFolder() }] : []),
       { type: "sep" },
-      { label: doc.path ? "Save" : "Save…", icon: "Save", kbd: "Mod-S", disabled: !!doc.path && !doc.dirty, run: () => app.save() },
-      { label: "Save as…", icon: "Save", run: () => app.saveAs() },
-      { label: "Rename…", icon: "Edit", kbd: "F2", run: () => app.rename() },
-      { label: "Download as Markdown", icon: "Markdown", run: () => app.exportAs("md") },
+      { label: doc.path || doc.handle ? "Save" : "Save…", icon: "Save", kbd: "Mod-S", disabled: doc.mode === "view" || ((!!doc.path || !!doc.handle) && !doc.dirty), run: () => app.save() },
+      { label: doc.mode === "view" ? "Save as Markdown…" : "Save as…", icon: "Save", run: () => app.saveAs() },
+      { label: "Rename…", icon: "Edit", kbd: "F2", disabled: !!doc.handle && !doc.path, run: () => app.rename() },
+      ...(doc.mode !== "markdown" ? [{ label: "Convert to Markdown", icon: "Markdown", run: () => app.convertToMarkdown() }] : []),
+      ...(doc.format === "notebook" ? [
+        { label: "Show code cells", checked: settings.nbCode !== false, indent: true, run: () => app.setNotebookOption("nbCode") },
+        { label: "Show outputs", checked: settings.nbOutputs !== false, indent: true, run: () => app.setNotebookOption("nbOutputs") }
+      ] : []),
+      { label: doc.mode === "text" ? "Download " + doc.name : "Download as Markdown", icon: "Markdown", run: () => app.exportAs("md") },
       { label: "Version history…", icon: "History", disabled: !doc.path, run: () => app.showHistory() },
       { type: "sep" },
       { label: "Find and replace…", icon: "Search", kbd: "Mod-F", run: () => openFind(view, { replace: true }) },
@@ -830,7 +1051,7 @@ function setupDrop() {
   scroller.addEventListener("drop", (e) => {
     if (!app.locked || !hasFiles(e)) return;
     e.preventDefault();
-    const md = Array.from(e.dataTransfer.files).find((f) => /\.(md|markdown|txt)$/i.test(f.name));
+    const md = Array.from(e.dataTransfer.files).find((f) => isOpenable(f.name));
     if (md) openFileObject(md); else refuseWhenLocked();
   });
   view.setProps({
@@ -838,10 +1059,10 @@ function setupDrop() {
       const files = e.dataTransfer && Array.from(e.dataTransfer.files || []);
       if (!files || !files.length) return false;
       e.preventDefault();
-      const md = files.find((f) => /\.(md|markdown|txt)$/i.test(f.name));
+      const md = files.find((f) => isOpenable(f.name));
       if (md) { openFileObject(md); return true; }
       const img = files.filter((f) => f.type.startsWith("image/"));
-      if (!img.length) { toast("Only Markdown or text files (.md, .markdown, .txt) and images can be dropped here.", { kind: "error", timeout: 5000 }); return true; }
+      if (!img.length) { toast("This file type cannot be opened here. Markdown, text, notebooks, tables, code and images can.", { kind: "error", timeout: 5000 }); return true; }
       if (img.length) {
         const coords = v.posAtCoords({ left: e.clientX, top: e.clientY });
         if (coords) v.dispatch(v.state.tr.setSelection(TextSelection.near(v.state.doc.resolve(coords.pos))));
@@ -999,27 +1220,37 @@ export async function boot() {
     view.focus();
     view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)).scrollIntoView());
   });
-  window.addEventListener("beforeunload", (e) => { if (doc.dirty && doc.path) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("beforeunload", (e) => { if (doc.dirty && (doc.path || doc.handle)) { e.preventDefault(); e.returnValue = ""; } });
 
   const params = new URLSearchParams(location.search);
   const last = load("last", {}) || {};
   const want = params.get("file") || (last.store === store.id ? last.path : null);
   const untitled = load("draft:untitled", null);
-  // the untitled draft comes back with the name it was given
-  const untitledMeta = () => ({ path: null, savedMarkdown: "", ...(untitled.named && untitled.name ? { name: untitled.name, named: true } : {}) });
+  // The untitled draft comes back with the name it was given, as the kind of file that name says (a .txt
+  // name opens as plain text), and, for a file opened from this computer, still tied to that file.
+  const restoreUntitled = async () => {
+    const meta = { path: null, savedMarkdown: "", ...(untitled.named && untitled.name ? { name: untitled.name, named: true } : {}) };
+    if (untitled.handle) {
+      const handle = await getMeta("openfile").catch(() => null);
+      if (handle && handle.name === untitled.name) { meta.handle = handle; meta.mtime = untitled.base ?? null; if (untitled.clean) meta.savedMarkdown = null; }
+    }
+    const fmt = meta.name ? formatOf(meta.name) : null;
+    if (fmt && fmt.mode === "text") Object.assign(meta, { mode: "text", format: fmt.id, eol: /\r\n/.test(untitled.markdown || "") ? "\r\n" : "\n" });
+    setDocument(untitled.markdown || "", meta);
+  };
   if (want) {
     await app.openPath(want, { skipConfirm: true });
-    if (!doc.path && untitled) setDocument(untitled.markdown || "", untitledMeta());
+    if (!doc.path && untitled) await restoreUntitled();
   }
   if (!doc.path && !want) {
-    if (untitled && (untitled.markdown || untitled.named)) setDocument(untitled.markdown || "", untitledMeta());
+    if (untitled && (untitled.markdown || untitled.named)) await restoreUntitled();
     else setDocument(SAMPLE, { path: null, name: "System Commands (Emacs Edition).md", savedMarkdown: null });
   } else if (!doc.path && !untitled) setDocument(SAMPLE, { path: null, name: "System Commands (Emacs Edition).md", savedMarkdown: null });
 
   if ("launchQueue" in window) {
     window.launchQueue.setConsumer(async (launch) => {
       const handle = launch.files && launch.files[0];
-      if (handle) { try { openFileObject(await handle.getFile()); } catch (e) { toast("Could not open the file: " + e.message, { kind: "error", timeout: 6000 }); } }
+      if (handle) { try { openFileObject(await handle.getFile(), handle); } catch (e) { toast("Could not open the file: " + e.message, { kind: "error", timeout: 6000 }); } }
     });
   }
   document.body.classList.add("is-ready");

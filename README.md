@@ -97,9 +97,11 @@ Collapsible sections can export open, or as summaries only, which is handy for a
 - **Version history.** Every save keeps the text it replaced (last 50 per document). Restore one into the editor as an ordinary change, so Undo still works.
 - **Rename** from the document menu, with <kbd>F2</kbd>, or with the pencil in the Open dialog. Drafts and version history move with the file. The file name is the document's name; a new, unnamed document takes its first heading until you name it (switch that off in More).
 - **Front matter** (`---` YAML or `+++` TOML at the top, as used by Jekyll, Hugo, Obsidian and others) is shown as a small Properties panel and saved back exactly as written. Exports leave it out. Add one with `/properties`.
+- **More than Markdown.** Plain text (`.txt`, `.log`) is edited and saved as plain text. Jupyter notebooks (`.ipynb`), tables (`.csv`, `.tsv`), data files (JSON, YAML, TOML, XML) and code files open as a read-only page you can read, search and export; **Convert to Markdown** in the document menu turns one into a new document. Notebooks can hide code or outputs. Web pages (`.html`) are converted to Markdown when opened. MDX opens as Markdown.
+- **Save back to the file you opened.** In Chrome and Edge, a file opened with **Open file from computer…** (or by double-clicking it in the installed app) is saved back to that same file, with a check that no other program changed it meanwhile.
 - **Two places to keep files.** A **browser library** that works everywhere, or **folder mode** to edit a real folder on your computer (Chrome, Edge and other Chromium browsers).
 - **Images** are stored beside the document in `assets/`, so the Markdown stays small and portable. Paste or drop them in.
-- **Works offline** and installs as an app. Installed copies can be chosen as the opener for `.md` files.
+- **Works offline** and installs as an app. Installed copies can be chosen as the opener for every type above, and a file opened while the app is running goes to the open window.
 - **Drafts are never lost.** Every change is kept in the browser a moment after you stop typing (and at once when the tab is hidden or closed), and offered back when you open the file again. If the browser refuses to keep a draft, you are told.
 - **Light, dark and system themes**, three font roles (serif, sans, mono), a wide-page toggle, spell check, word count and reading time.
 - **Phone friendly.** The toolbar adapts; everything is reachable from the Insert and More menus.
@@ -158,7 +160,7 @@ Needs Node 20.11 or newer. There is no backend to start.
 | | Browser library (default) | Folder mode |
 |---|---|---|
 | Works in | Every modern browser | Chrome, Edge, Opera and other Chromium browsers |
-| Stored in | This browser's IndexedDB | A folder on your computer, as plain `.md` files |
+| Stored in | This browser's IndexedDB | A folder on your computer, as plain `.md` and `.txt` files (other types it opens are listed too) |
 | Setup | None | Pick a folder once; the browser asks permission |
 | Changes made by other programs | n/a | Noticed on save; you choose whether to overwrite |
 | Survives clearing site data | No (the app asks the browser to keep it, but export what matters) | Yes |
