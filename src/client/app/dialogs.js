@@ -41,7 +41,7 @@ export function openLinkEditor(view, range) {
     const a = view.coordsAtPos(from), b = view.coordsAtPos(to, -1);
     return { left: a.left, right: Math.max(a.right, b.right), top: a.top, bottom: Math.max(a.bottom, b.bottom), width: Math.max(1, b.right - a.left), height: b.bottom - a.top };
   };
-  const rec = openPopover(box, { rect: coords, side: "bottom", align: "start", gap: 8, focus: false });
+  const rec = openPopover(box, { rect: coords, side: "bottom", align: "start", gap: 8, focus: false, id: "link-editor" });
   // Applies the dialog: first restores the selection the popover was opened for (focus moved away).
   function done() {
     let href = url.value.trim();

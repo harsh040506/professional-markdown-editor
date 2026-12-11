@@ -1,6 +1,6 @@
 {
   "name": "professional-markdown-editor",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "A WYSIWYG Markdown editor that runs in your browser: math, diagrams, notebooks, and PDF / Word / HTML export, with optional sync through your own Google Drive and a Claude connection. No server, no account, no tracking.",
   "license": "MIT",
   "author": "Harsh Chhajer (https://github.com/harsh040506)",

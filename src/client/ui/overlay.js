@@ -8,7 +8,8 @@
  *
  * Global listeners registered once at module load:
  *   pointerdown outside a popover closes it (and the ones above it); Escape closes the top popover,
- *   or else the top dialog; window resize repositions popovers; window blur closes non-modal popovers;
+ *   or else the top dialog; window resize and page scrolling reposition popovers; window blur closes
+ *   non-modal popovers;
  *   hovering or keyboard-focusing an element with data-tip shows a tooltip.
  */
 import { h, svg, kbd, clamp } from "./dom.js";
@@ -58,20 +59,25 @@ const stack = [];
  *
  * Options: side/align/gap (see place), onClose(reason), keepOpenOn (a CSS selector whose elements may
  * be clicked without closing it, e.g. the editor for the slash menu), modal (survives window blur),
- * focus (move focus to its first control; default true).
+ * focus (move focus to its first control; default true), id (a name for popovers without an anchor,
+ * such as the link editor).
+ * Only one popover is ever open per anchor (or id): opening another first closes the old one with
+ * reason "replaced", so repeated clicks or shortcuts can never pile copies on top of each other.
  * Close reasons: "run" (an item was chosen), "outside", "escape", "blur", "cancel", or a caller's own.
  * Closing a popover also closes every popover opened after it. The anchor gets aria-expanded and,
  * on Escape, its focus back.
  *
  * @returns {{el: HTMLElement, reposition(): void, close(reason?: string): void}}
  */
-export function openPopover(el, { anchor = null, rect = null, side, align, gap, onClose, keepOpenOn = null, modal = false, focus = true } = {}) {
+export function openPopover(el, { anchor = null, rect = null, side, align, gap, onClose, keepOpenOn = null, modal = false, focus = true, id = null } = {}) {
+  const old = stack.find((r) => (anchor && r.anchor === anchor) || (id && r.id === id));
+  if (old) old.close("replaced");
   const layer = document.getElementById("layer") || document.body;
   el.classList.add("pop");
   layer.appendChild(el);
   const getRect = () => rect ? (typeof rect === "function" ? rect() : rect) : anchor.getBoundingClientRect();
   const rec = {
-    el, anchor, keepOpenOn, modal,
+    el, anchor, keepOpenOn, modal, id,
     reposition() { place(el, getRect(), { side, align, gap }); },
     close(reason) {
       const i = stack.indexOf(rec);
@@ -83,7 +89,7 @@ export function openPopover(el, { anchor = null, rect = null, side, align, gap, 
       el.remove();
       if (anchor) { anchor.setAttribute("aria-expanded", "false"); anchor.classList.remove("is-open"); }
       if (onClose) onClose(reason);
-      if (reason === "escape" && anchor && anchor.isConnected) anchor.focus({ preventScroll: true });
+      if ((reason === "escape" || reason === "toggle") && anchor && anchor.isConnected) anchor.focus({ preventScroll: true });
     }
   };
   if (anchor) { anchor.setAttribute("aria-expanded", "true"); anchor.classList.add("is-open"); }
@@ -95,6 +101,8 @@ export function openPopover(el, { anchor = null, rect = null, side, align, gap, 
   }
   return rec;
 }
+// The open popover for an anchor element, if any.
+export function popoverFor(anchor) { return stack.find((r) => r.anchor === anchor) || null; }
 // Closes every popover, newest first (used when a dialog opens or the document is replaced).
 export function closeAllPopovers(reason) { stack.slice().reverse().forEach((r) => r.close(reason)); }
 
@@ -117,6 +125,14 @@ document.addEventListener("keydown", (e) => {
   top.close("escape");
 }, true);
 window.addEventListener("resize", () => stack.forEach((r) => r.reposition()));
+// Scrolling the page moves the text and buttons that popovers point at (a code block's language button,
+// the slash menu's line), so popovers follow them, once per frame. A list scrolling inside a popover
+// moves nothing outside it and is ignored.
+let scrollFrame = 0;
+window.addEventListener("scroll", (e) => {
+  if (!stack.length || scrollFrame || stack.some((r) => r.el.contains(e.target))) return;
+  scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; stack.forEach((r) => r.reposition()); });
+}, true);
 window.addEventListener("blur", () => stack.slice().reverse().forEach((r) => { if (!r.modal) r.close("blur"); }));
 
 /* ---------- menus ---------- */
@@ -250,8 +266,11 @@ export function buildMenu(items, { onRun, filter = null, className = "", emptyTe
 }
 
 // Opens a menu as a popover under a trigger button, focused with its first item highlighted. Choosing an
-// item closes it unless the item has `keep`. Returns the menu and its popover record.
+// item closes it unless the item has `keep`. Pressing the button again while its menu is open closes the
+// menu (and returns null) instead of opening a second one. Returns the menu and its popover record.
 export function menuFromButton(btn, items, opts = {}) {
+  const open = popoverFor(btn);
+  if (open) { open.close("toggle"); return null; }
   const m = buildMenu(typeof items === "function" ? items() : items, {
     ...opts,
     onRun: (it) => { if (!it.keep) rec.close("run"); if (opts.onRun) opts.onRun(it); }
@@ -311,6 +330,10 @@ window.addEventListener("scroll", hideTip, true);
 export function toast(message, { kind = "info", timeout = 2600, action = null } = {}) {
   let host = document.getElementById("toasts");
   if (!host) { host = h("div", { id: "toasts", class: "toasts", "aria-live": "polite" }); document.body.appendChild(host); }
+  // The same message shown again replaces the earlier one instead of stacking a copy above it.
+  for (const old of host.querySelectorAll(".toast")) {
+    if (!old.classList.contains("is-busy") && old.querySelector(".toast-text")?.textContent === message) old.remove();
+  }
   const t = h("div", { class: "toast is-" + kind, role: "status" },
     kind === "busy" ? h("span", { class: "toast-icon spin" }, svg("Spinner", 16)) :
       kind === "error" ? h("span", { class: "toast-icon" }, svg("Warning", 16)) :
@@ -338,6 +361,8 @@ export function toast(message, { kind = "info", timeout = 2600, action = null } 
 // Open dialogs, oldest first. Escape closes the top one, but only when no popover is open (the popover
 // gets that Escape first).
 const dialogs = [];
+// True while a modal dialog is open (app shortcuts wait until it is closed, so they never stack dialogs).
+export const dialogOpen = () => dialogs.length > 0;
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !dialogs.length || stack.length) return;
   e.preventDefault(); e.stopPropagation();

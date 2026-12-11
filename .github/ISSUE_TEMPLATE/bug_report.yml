@@ -31,7 +31,7 @@ body:
     attributes:
       label: Editor version
       description: Shown at the bottom of the More menu.
-      placeholder: "2.0.0"
+      placeholder: "2.0.1"
   - type: input
     id: browser
     attributes:

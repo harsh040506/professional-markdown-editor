@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { checkDocPath, SKIP_DIRS, MAX_FILE } from "../src/client/storage/common.js";
 import { isEditable, isOpenable } from "../src/shared/formats.js";
 
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /* ---------- the folder ---------- */

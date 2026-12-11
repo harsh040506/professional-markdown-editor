@@ -4,7 +4,7 @@
 
 <br>
 
-[![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2a78d6.svg)](CHANGELOG.md)
+[![Version 2.0.1](https://img.shields.io/badge/version-2.0.1-2a78d6.svg)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2a78d6.svg)](LICENSE)
 [![CI](https://github.com/harsh040506/professional-markdown-editor/actions/workflows/ci.yml/badge.svg)](https://github.com/harsh040506/professional-markdown-editor/actions/workflows/ci.yml)
 ![Runs in your Browser](https://img.shields.io/badge/runs%20in-your%20browser-1e754f.svg)

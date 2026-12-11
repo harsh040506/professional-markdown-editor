@@ -2,6 +2,16 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 2.0.1 (2026-12-11)
+
+### Fixed
+
+- Pressing a toolbar menu button (Fonts, Insert, Export, Theme, More, the document menu) while its menu was open stacked a second copy of the menu on top, and choosing an item left the copies behind. The button now closes its menu, and only one menu is ever open per button. The same goes for a code block's language list.
+- Keyboard shortcuts such as <kbd>Ctrl</kbd>+<kbd>S</kbd> and <kbd>Ctrl</kbd>+<kbd>O</kbd> pressed inside a dialog no longer open a second dialog behind it.
+- Menus and pop-ups now follow the page when it scrolls, instead of staying where they were opened.
+- The "changed outside the editor" message no longer stays on screen after you save, reload or open another document, and a newer one replaces it instead of piling up.
+- The same message shown twice in a row replaces the first instead of stacking, and pressing Sync now repeatedly shows one "Syncing…" message.
+
 ## 2.0.0 (2026-12-11)
 
 ### Added

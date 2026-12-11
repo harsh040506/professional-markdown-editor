@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "markdown-editor",
   "display_name": "Markdown editor",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Lets Claude list, read, search, create and edit the documents in your Markdown editor folder.",
   "long_description": "Connects Claude to the folder you open in Professional Markdown Editor (More… → Open folder). Claude can list, read, search, create, edit, rename and delete Markdown and text documents there, and the editor shows the changes within a few seconds. Claude can only reach the one folder you choose. Deleted documents go to a .trash folder inside it, so nothing is lost by mistake.",
   "author": { "name": "Harsh Chhajer", "url": "https://github.com/harsh040506" },
