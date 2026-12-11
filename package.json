@@ -1,12 +1,17 @@
 {
   "name": "professional-markdown-editor",
-  "version": "1.0.0",
-  "description": "A WYSIWYG Markdown editor that runs entirely in your browser: math, diagrams, and PDF / Word / HTML export. No server, no account, no tracking.",
+  "version": "2.0.0",
+  "description": "A WYSIWYG Markdown editor that runs in your browser: math, diagrams, notebooks, and PDF / Word / HTML export, with optional sync through your own Google Drive and a Claude connection. No server, no account, no tracking.",
   "license": "MIT",
   "author": "Harsh Chhajer (https://github.com/harsh040506)",
   "homepage": "https://professional-markdown-editor.vercel.app",
-  "repository": { "type": "git", "url": "git+https://github.com/harsh040506/professional-markdown-editor.git" },
-  "bugs": { "url": "https://github.com/harsh040506/professional-markdown-editor/issues" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harsh040506/professional-markdown-editor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/harsh040506/professional-markdown-editor/issues"
+  },
   "keywords": [
     "markdown",
     "markdown-editor",
@@ -17,7 +22,10 @@
     "docx",
     "pdf",
     "pwa",
-    "local-first"
+    "local-first",
+    "jupyter",
+    "mcp",
+    "offline"
   ],
   "type": "module",
   "engines": {

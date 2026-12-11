@@ -23,9 +23,15 @@ body:
     id: area
     attributes:
       label: Where
-      options: [Editing, Saving / library, Open folder, Version history, PDF export, Word export, HTML export, Math, Diagrams, Offline / install, Other]
+      options: [Editing, Saving / library, Open folder, Rename, Opening other file types, Version history, PDF export, Word export, HTML export, Math, Diagrams, Sync across devices, Claude connection, Offline / install, Other]
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Editor version
+      description: Shown at the bottom of the More menu.
+      placeholder: "2.0.0"
   - type: input
     id: browser
     attributes:

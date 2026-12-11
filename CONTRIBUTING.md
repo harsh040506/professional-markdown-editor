@@ -16,7 +16,7 @@ npm run dev        # http://127.0.0.1:4317, rebuilds on every change
 ## Before you open a pull request
 
 ```bash
-npm test           # round-trip, link safety, <details> repair, editing commands, export output (a few seconds)
+npm test           # round-trip, names and paths, file types, sync, the MCP server, editing commands, export output (a few seconds)
 npm run test:e2e   # builds the site and drives it in Chrome, Edge or Chromium
 ```
 
@@ -32,12 +32,18 @@ If you change how Markdown is read or written, add a file that exercises it to `
 | `src/client/storage/` | Where documents live: the browser library (IndexedDB) and folder mode (File System Access API) |
 | `src/client/editor/` | The ProseMirror editor: schema, commands, node views, plugins |
 | `src/client/markdown.js` | The save format and the round-trip guarantee |
-| `src/shared/` | Markdown parsing, highlighting and math, shared by the editor and the exporters |
+| `src/client/sync/` | Sync across devices: the sync logic (`engine.js`, tested without a browser), the Google Drive client and sign-in, and when sync runs |
+| `src/shared/` | Markdown parsing, highlighting and math, shared by the editor and the exporters. `formats.js` lists every file type the editor opens; `convert.js` turns notebooks, tables, data and code into Markdown |
 | `src/export/` | PDF (print), Word and HTML export. `page.js`, `render.js` and `docx.js` are pure and run in Node tests; `browser.js` does the parts that need a browser |
 | `src/styles/` | `tokens.css` (colours and fonts), `doc.css` (the document), `ui.css` (the app), `export.css` (print and exports) |
-| `scripts/build.mjs` | Builds the static site into `dist/` |
+| `mcp/` | The MCP server that lets Claude work on a folder (`server.mjs`, no dependencies) and the Claude Desktop extension's manifest |
+| `scripts/build.mjs` | Builds the static site into `dist/`, including the Claude Desktop extension (`scripts/pack-mcpb.mjs`) |
 
 Every source file starts with a comment describing its role and the rules it must keep. Please keep that up when you change a file.
+
+## Version numbers
+
+The version is written in `package.json` and read from there by the build (the More menu shows it) and by the Claude Desktop extension. `mcp/server.mjs` and `mcp/manifest.json` repeat it, and `npm test` checks that all three match. Add a line for every change people will notice to [CHANGELOG.md](CHANGELOG.md).
 
 ## Dependencies and licenses
 

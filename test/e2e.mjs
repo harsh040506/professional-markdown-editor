@@ -309,6 +309,11 @@ Forty-two.
   const lockedMenu = await page.evaluate(() => [...document.querySelectorAll(".menu [role=menuitem]")].map((e) => e.textContent.trim()));
   check("the right-click menu offers no Cut or Paste while locked", lockedMenu.length > 0 && !lockedMenu.some((t) => /^(Cut|Paste)/.test(t)) && lockedMenu.some((t) => t.startsWith("Unlock")), lockedMenu.join("|"));
   await page.keyboard.press("Escape");
+  await page.click('#toolbar button[aria-label="More"]'); await sleep(200);
+  const headers = await page.evaluate(() => [...document.querySelectorAll(".menu .menu-header")].map((e) => e.textContent.trim()));
+  const pkgVersion = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  check("the More menu shows the version from package.json", headers.includes("Version " + pkgVersion), headers.join("|"));
+  await page.keyboard.press("Escape"); await sleep(100);
   await page.evaluate(() => { document.querySelector(".task-check").click(); });
   check("checkboxes do not toggle while locked", (await md(page)) === unlockedMd);
   await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); }; });
