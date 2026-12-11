@@ -9,11 +9,38 @@
   "theme_color": "#faf9f5",
   "categories": ["productivity", "utilities"],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "text/markdown": [".md", ".markdown"] } }
-  ]
+    {
+      "action": "./",
+      "accept": {
+        "text/markdown": [".md", ".markdown", ".mdx"],
+        "text/plain": [".txt", ".log", ".text"],
+        "application/x-ipynb+json": [".ipynb"],
+        "text/csv": [".csv", ".tsv"],
+        "application/json": [".json", ".jsonc", ".yaml", ".yml", ".toml", ".xml"],
+        "text/x-python": [".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".sql", ".sh", ".bash", ".zsh", ".ps1", ".css", ".scss", ".less", ".c", ".h", ".cpp", ".cc", ".hpp", ".cs", ".java", ".kt", ".go", ".rs", ".rb", ".php", ".swift", ".r", ".lua", ".pl", ".ini", ".cfg", ".conf", ".diff", ".patch", ".graphql", ".tex", ".makefile"],
+        "text/html": [".html", ".htm"]
+      }
+    }
+  ],
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  }
 }

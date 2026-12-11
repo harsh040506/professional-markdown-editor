@@ -16,7 +16,7 @@
  */
 import { run } from "./idb.js";
 import { snapshot, listVersions, readVersion, dropVersions, moveVersions } from "./versions.js";
-import { checkDocPath, dirOf, baseOf, assetName, fail, friendly, samePathIgnoringCase, MD_EXT, SKIP_DIRS, MAX_FILE, MAX_ASSET } from "./common.js";
+import { checkDocPath, dirOf, baseOf, assetName, fail, friendly, samePathIgnoringCase, isOpenable, SKIP_DIRS, MAX_FILE, MAX_ASSET } from "./common.js";
 
 const SCOPE = (id, path) => id + ":" + path;
 
@@ -61,7 +61,7 @@ export class FolderBackend {
       for await (const [name, h] of dir.entries()) {
         if (name.startsWith(".")) continue;
         if (h.kind === "directory") { if (!SKIP_DIRS.has(name)) await visit(h, prefix + name + "/", depth + 1); }
-        else if (MD_EXT.test(name)) {
+        else if (isOpenable(name)) {
           try { const f = await h.getFile(); out.push({ path: prefix + name, size: f.size, mtime: f.lastModified }); } catch { /* removed while listing */ }
         }
       }

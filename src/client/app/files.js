@@ -10,6 +10,11 @@
 import { h, svg, load, save } from "../ui/dom.js";
 import { dialog, toast, confirmDialog, segmented } from "../ui/overlay.js";
 import { store } from "../storage/store.js";
+import { formatOf } from "../../shared/formats.js";
+
+// The icon of a file in the list, by its kind: Markdown and text, tables, notebooks and code.
+const ICONS = { markdown: "File", text: "File", table: "Table", notebook: "Code", data: "Code", code: "Code", html: "File" };
+const iconOf = (name) => ICONS[(formatOf(name) || {}).id] || "File";
 
 // 1536 -> "1.5 KB".
 function fmtSize(n) { return n < 1024 ? n + " B" : n < 1024 * 1024 ? (n / 1024).toFixed(1) + " KB" : (n / 1024 / 1024).toFixed(1) + " MB"; }
@@ -70,7 +75,7 @@ export async function openFileBrowser(app) {
     list.textContent = "";
     if (!shown.length) {
       list.appendChild(h("div", { class: "file-empty" }, q ? "No documents match “" + search.value + "”"
-        : inFolder ? "No Markdown files in this folder yet" : "No saved documents yet. Press Ctrl+S (⌘S on a Mac) to save the current one here, or open a file from your computer."));
+        : inFolder ? "No Markdown or text files in this folder yet" : "No saved documents yet. Press Ctrl+S (⌘S on a Mac) to save the current one here, or open a file from your computer."));
       return;
     }
     active = Math.min(active, shown.length - 1);
@@ -78,7 +83,7 @@ export async function openFileBrowser(app) {
       const parts = f.path.split("/");
       const name = parts.pop();
       const row = h("button", { class: "file-row" + (i === active ? " is-active" : ""), type: "button", role: "option", tabindex: "-1" },
-        h("span", { class: "file-icon" }, svg("File", 16)),
+        h("span", { class: "file-icon" }, svg(iconOf(name), 16)),
         h("span", { class: "file-main" }, h("span", { class: "file-name" }, name.replace(/\.(md|markdown)$/i, "")), parts.length ? h("span", { class: "file-dir" }, parts.join(" / ")) : null),
         h("span", { class: "file-meta" }, fmtTime(f.mtime) + " · " + fmtSize(f.size)));
       row.addEventListener("click", () => choose(f));

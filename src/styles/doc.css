@@ -82,6 +82,12 @@
 .doc-body .code-block > .code-label { position: absolute; top: 7px; right: 8px; font: 500 11.5px/20px var(--font-ui); color: var(--muted); padding: 0 7px; border-radius: 6px; border: 1px solid var(--line-soft); background: var(--surface-1); pointer-events: none; }
 .doc-body .code-block > .code-label + pre { padding-top: 34px; }
 .doc-body[data-text-font="serif"] pre { font-size: 14px; }
+/* Plain-text files (.txt, .log): one code block that reads like a page of text, in the document's text
+   font, wrapped, with no box and no code tools. */
+.doc-body[data-mode="text"] .code-block { margin: 0; background: none; border-radius: 0; }
+.doc-body[data-mode="text"] .code-head, .doc-body[data-mode="text"] .code-block > .code-label { display: none; }
+.doc-body[data-mode="text"] pre { padding: 0; background: none; color: inherit; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 0; overflow: visible; }
+.doc-body[data-mode="text"][data-format="text"] pre { font-variant-ligatures: normal; }
 .doc-body .html-raw { color: var(--ink-2); }
 
 /* front matter: shown as a small properties panel at the top of the page */

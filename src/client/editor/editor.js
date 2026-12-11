@@ -19,7 +19,7 @@ import { parseMarkdown, serializeMarkdown } from "../markdown.js";
 import { buildInputRules, buildKeymap } from "./keys.js";
 import { highlightPlugin } from "./highlight-plugin.js";
 import { detailsPlugin, revealSelection } from "./details-plugin.js";
-import { placeholderPlugin, trailingParagraphPlugin, clipboardPlugin, lockPlugin } from "./plugins.js";
+import { placeholderPlugin, trailingParagraphPlugin, clipboardPlugin, lockPlugin, textModePlugin, textDoc, getText } from "./plugins.js";
 import { slashPlugin, selectionBarPlugin, linkBarPlugin, tableControlsPlugin, tableNormalizePlugin } from "./ui-plugins.js";
 import { nodeViews, openMathEditor } from "./nodeviews.js";
 import { findPlugin } from "./find-plugin.js";
@@ -34,14 +34,20 @@ import { findPlugin } from "./find-plugin.js";
  * fixTables repairs tables whose rows have different numbers of cells (common in hand-written
  * Markdown). The repair is applied outside the undo history, so the first Undo does not "unfix" it.
  *
- * @param {string} markdown
+ * Plain-text files (opts.mode "text") are held as a document with one code block, so every editing
+ * tool (find and replace, undo, word count, drafts) works on them unchanged, and getText gives back the
+ * exact text.
+ *
+ * @param {string} markdown  the Markdown, or for a plain-text file its text
  * @param {object} app  the shell's command object (see app/main.js)
+ * @param {{mode?: "markdown"|"text", language?: string}} [opts]
  * @returns {import("prosemirror-state").EditorState}
  */
-export function createState(markdown, app) {
-  let doc = parseMarkdown(markdown);
+export function createState(markdown, app, opts = {}) {
+  let doc = opts.mode === "text" ? textDoc(markdown, opts.language) : parseMarkdown(markdown);
   const plugins = [
     lockPlugin(app),
+    textModePlugin(),
     slashPlugin(app),
     buildInputRules(),
     ...buildKeymap(app),
@@ -122,6 +128,6 @@ export function createEditor(mount, markdown, app) {
   return view;
 }
 
-// The open document as Markdown: what Save writes and what exports receive.
+// The open document as Markdown: what Save writes for a Markdown file, and what exports receive.
 export function getMarkdown(view) { return serializeMarkdown(view.state.doc); }
-export { parseMarkdown, serializeMarkdown };
+export { parseMarkdown, serializeMarkdown, textDoc, getText };

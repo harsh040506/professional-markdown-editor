@@ -42,7 +42,9 @@ export const schema = new Schema({
   nodes: {
     // The document is one or more blocks; an empty document still holds one empty paragraph. Front matter
     // can only be the very first node, which is where Markdown tools look for it.
-    doc: { content: "front_matter? block+" },
+    // mode "text": a plain-text file (.txt, .log), held as one code block and saved as its bare text
+    // (see textDoc in editor/editor.js); "markdown" for everything else.
+    doc: { content: "front_matter? block+", attrs: { mode: { default: "markdown" } } },
     // Front matter: the YAML (or TOML) properties block at the top of a file, kept byte for byte and edited
     // as plain text in a "Properties" panel. `fence` is "---" (YAML) or "+++" (TOML). Not in the block
     // group, so nothing can create it in the middle of a document (see commands.insertFrontMatter).
