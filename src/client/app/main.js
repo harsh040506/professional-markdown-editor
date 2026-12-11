@@ -45,7 +45,8 @@ import { looksLikeMarkdown } from "../editor/plugins.js";
 import { parseMarkdown } from "../markdown.js";
 import { Slice } from "prosemirror-model";
 import { SAMPLE } from "./sample.js";
-import { checkDocPath, MAX_FILE } from "../storage/common.js";
+import { checkDocPath, MAX_FILE, samePathIgnoringCase, freePath } from "../storage/common.js";
+import { frontMatterFields } from "../../shared/md.js";
 import { openFind } from "../editor/find-plugin.js";
 import { redrawDiagrams } from "../editor/nodeviews.js";
 
@@ -53,12 +54,14 @@ const N = schema.nodes;
 const REPO_URL = "https://github.com/harsh040506/professional-markdown-editor";
 
 // Editor preferences. Defaults first, then whatever was saved, so new settings get a default.
-const settings = Object.assign({ theme: "system", headingFont: "serif", textFont: "sans", wide: false, spellcheck: true, locked: false }, load("settings", {}));
+// headingNames: an untitled document that was never given a name shows (and is saved under) its first heading.
+const settings = Object.assign({ theme: "system", headingFont: "serif", textFont: "sans", wide: false, spellcheck: true, locked: false, headingNames: true }, load("settings", {}));
 function saveSettings() { saveLocal("settings", settings); }
 
 const doc = {
   path: null,          // path in the current storage, or null for an untitled/local doc
-  name: "Untitled",    // file name for downloads
+  name: "Untitled.md", // file name: the last part of path, or the untitled document's own name
+  named: false,        // an untitled document the user named (Rename, or a file opened from the computer)
   mtime: null,         // storage mtime when loaded (conflict check)
   savedMarkdown: "",   // what is stored, as the editor would write it (the baseline for "dirty")
   dirty: false         // the editor's Markdown differs from savedMarkdown
@@ -101,19 +104,31 @@ function applyDocSettings() {
 function updateLarge() { view.dom.toggleAttribute("data-large", view.state.doc.childCount > 1500); }
 
 /* ---------- title ---------- */
-// The document's title: its first heading if it starts with one, else the file name without extension.
-function docTitle() {
-  const first = view.state.doc.firstChild;
+// The file name is the document's identity: a saved document is shown under its file name, whatever its
+// first heading says. Only an untitled document that was never named takes its title from its content
+// (front matter "title:", else the first heading), and only while the headingNames setting is on.
+const stripExt = (name) => name.replace(/\.(md|markdown|txt)$/i, "");
+// The title written by the document itself: front matter "title:", else its first heading, else "".
+function contentTitle() {
+  const d = view.state.doc;
+  let first = d.firstChild;
+  if (first && first.type === N.front_matter) {
+    const t = frontMatterFields(first.textContent).title;
+    if (t && t.trim()) return t.trim();
+    first = d.childCount > 1 ? d.child(1) : null;
+  }
   if (first && first.type === N.heading && first.textContent.trim()) return first.textContent.trim();
-  return doc.path ? doc.path.split("/").pop().replace(/\.(md|markdown|txt)$/i, "") : doc.name.replace(/\.(md|markdown|txt)$/i, "");
+  return "";
 }
-// Base name for downloads and exports: the file name, or for an untitled document its title with
-// characters that are invalid in file names removed.
-function fileBase() {
-  if (doc.path) return doc.path.split("/").pop().replace(/\.(md|markdown|txt)$/i, "");
-  const t = docTitle() || "Untitled";
-  return t.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
+function docTitle() {
+  if (doc.path) return stripExt(doc.path.split("/").pop());
+  if (doc.named) return stripExt(doc.name);
+  return (settings.headingNames && contentTitle()) || "Untitled";
 }
+// Characters that are invalid in file names on some system are replaced, and the length kept sensible.
+const safeBase = (t) => t.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(0, 80) || "Untitled";
+// Base name for downloads, exports and the first Save: the file name without its extension.
+function fileBase() { return safeBase(docTitle()); }
 // Updates the toolbar title, the tab title ("• " marks unsaved changes) and the save-state label.
 function refreshTitle() {
   const t = docTitle() || "Untitled";
@@ -130,13 +145,18 @@ function refreshTitle() {
 // Holds the Markdown, when it was stored, and the file's mtime it was based on. Paths are per storage, so
 // a folder's "notes.md" and the library's "notes.md" have separate drafts.
 const draftKey = () => "draft:" + (doc.path ? store.id + ":" + doc.path : "untitled");
+// The untitled document's draft also keeps the name the user gave it, so a reload does not lose it; a
+// named untitled document is kept even when it has no unsaved text yet.
 // Writes (or clears) the open document's draft now. If the browser refuses to keep it (storage full or
 // blocked, or the document is larger than localStorage allows), the user is told once per visit, since
 // they would otherwise believe their unsaved changes are safe.
 let draftWarned = false;
 function writeDraft(markdown) {
   if (!view) return;
-  const ok = doc.dirty ? saveLocal(draftKey(), { markdown: markdown != null ? markdown : getMarkdown(view), at: Date.now(), base: doc.mtime }) : saveLocal(draftKey(), null);
+  const keep = doc.dirty || (!doc.path && doc.named);
+  const rec = keep ? { markdown: markdown != null ? markdown : getMarkdown(view), at: Date.now(), base: doc.mtime } : null;
+  if (rec && !doc.path && doc.named) { rec.name = doc.name; rec.named = true; }
+  const ok = saveLocal(draftKey(), rec);
   if (!ok && doc.dirty && !draftWarned) {
     draftWarned = true;
     toast("This browser cannot keep a draft of this document (storage is full or blocked). Save it with " + MOD + "+S, or Download as Markdown, so changes are not lost.", { kind: "error", timeout: 10000 });
@@ -246,7 +266,7 @@ const refuseWhenLocked = () => { if (!app.locked) return false; toast("The docum
  */
 function setDocument(markdown, meta) {
   docGen++;
-  Object.assign(doc, { path: null, name: "Untitled.md", mtime: null }, meta);
+  Object.assign(doc, { path: null, name: "Untitled.md", named: false, mtime: null }, meta);
   setCurrentFile(doc.path);
   doc.savedMarkdown = meta.savedMarkdown != null ? meta.savedMarkdown : markdown;
   closeAllPopovers("doc");
@@ -305,7 +325,7 @@ app.openPath = async (path, { skipConfirm = false } = {}) => {
 // untitled document; Save then asks where to put it.
 app.openText = async (text, name) => {
   if (!(await confirmDiscard())) return;
-  setDocument(text, { path: null, name: name || "Untitled.md", savedMarkdown: null });
+  setDocument(text, { path: null, name: name || "Untitled.md", named: !!name, savedMarkdown: null });
   doc.dirty = true; refreshTitle(); storeDraft();
 };
 
@@ -376,7 +396,7 @@ async function writeDoc(opts) {
 const withExt = (v) => (/\.(md|markdown|txt)$/i.test(v) ? v : v + ".md");
 app.saveAs = async () => {
   if (saving) await saving;
-  const suggestion = doc.path || (fileBase() + ".md");
+  const suggestion = doc.path || (doc.named && /\.(md|markdown|txt)$/i.test(doc.name) ? doc.name : fileBase() + ".md");
   const folder = store.kind === "folder";
   const path = await promptDialog({
     title: "Save as", label: folder ? "File path inside " + store.rootName : "Name in your browser library (use / for folders)", value: suggestion, confirm: "Save",
@@ -392,7 +412,10 @@ app.saveAs = async () => {
   saving = writeDoc({ force: false }).finally(() => { saving = null; });
   const ok = await saving;
   if (!ok) { doc.path = prevPath; doc.mtime = prevMtime; setCurrentFile(prevPath); }
-  else if (!prevPath) saveLocal("draft:untitled", null);
+  else {
+    doc.name = target.split("/").pop(); doc.named = false;
+    if (!prevPath) saveLocal("draft:untitled", null);
+  }
   refreshTitle();
 };
 // Save As into another folder: images stored beside the old document ("assets/pic.png") would no longer
@@ -517,7 +540,102 @@ app.showShortcuts = () => showShortcuts();
 // export/browser.js, after the dialog in app/exporter.js has collected the options.
 app.exportAs = (format) => {
   if (format === "md") return exportMarkdown(view, fileBase());
-  openExportDialog(format, { view, title: docTitle(), base: fileBase(), settings, docPath: doc.path });
+  openExportDialog(format, { view, title: contentTitle() || docTitle(), base: fileBase(), settings, docPath: doc.path, nameKey: exportNameKey() });
+};
+
+// Where the export dialog remembers a custom file name for this document (only for saved documents).
+const exportNameKey = () => (doc.path ? store.id + ":" + doc.path : null);
+
+/* ---------- rename ---------- */
+// Other tabs of the editor hear about renames, so a tab that has the renamed file open follows it to its
+// new name instead of saving the old name back.
+const filesChannel = "BroadcastChannel" in window ? new BroadcastChannel("mde-files") : null;
+// Keys kept per document path (the draft and the remembered export name) move with the file.
+function moveLocalKeys(from, to) {
+  for (const prefix of ["draft:", "export-name:"]) {
+    const v = load(prefix + store.id + ":" + from, null);
+    if (v != null) { saveLocal(prefix + store.id + ":" + to, v); saveLocal(prefix + store.id + ":" + from, null); }
+  }
+  const last = load("last", null);
+  if (last && last.store === store.id && last.path === from) saveLocal("last", { path: to, store: store.id });
+}
+// Updates the open document after its file was renamed (here or in another tab).
+function followRename(from, to, mtime) {
+  if (doc.path !== from) return false;
+  doc.path = to; doc.name = to.split("/").pop(); doc.named = false;
+  if (mtime != null) doc.mtime = mtime;
+  setCurrentFile(to);
+  refreshTitle();
+  return true;
+}
+/**
+ * Asks for a new name for a stored document and renames it, with its drafts and version history.
+ * The extension is kept unless another one is typed; a name that is taken (ignoring case) is refused
+ * with a free name offered instead. Resolves to the new path, or null when nothing changed.
+ * @param {string} path  the document to rename
+ */
+app.renamePath = async (path) => {
+  if (path === doc.path && saving) await saving;
+  let listed = [];
+  try { listed = await store.list(); } catch { /* storage answers 409 below instead */ }
+  const taken = listed.map((f) => f.path);
+  const before = listed.find((f) => f.path === path);
+  const ext = (path.match(/\.(md|markdown|txt)$/i) || [""])[0];
+  const slash = path.lastIndexOf("/") + 1;
+  const withOwnExt = (v) => (/\.(md|markdown|txt)$/i.test(v) ? v : v + (ext || ".md"));
+  const folder = store.kind === "folder";
+  const value = await promptDialog({
+    title: "Rename", label: folder ? "New name (path inside " + store.rootName + ")" : "New name (use / for folders)",
+    value: path, select: [slash, path.length - ext.length], confirm: "Rename",
+    note: "Drafts and version history move with the document.",
+    validate: (v) => {
+      if (!v) return "Enter a name";
+      let p;
+      try { p = checkDocPath(withOwnExt(v)); } catch (e) { return e.message; }
+      if (p !== path && taken.some((t) => t !== path && samePathIgnoringCase(t, p))) return "“" + p + "” already exists. Try “" + freePath(p, taken) + "”.";
+      return "";
+    }
+  });
+  if (!value) return null;
+  const target = checkDocPath(withOwnExt(value));
+  if (target === path) return null;
+  const isOpen = doc.path === path;
+  let r;
+  try { r = await store.rename(path, target); }
+  catch (e) {
+    toast("Could not rename " + path + ": " + (e.status === 409 ? "“" + target + "” already exists." : e.message), { kind: "error", timeout: 6000 });
+    return null;
+  }
+  moveLocalKeys(path, target);
+  if (isOpen) {
+    followRename(path, target, r.mtime);
+    // images saved beside the document would not resolve from another folder; copy them along and save
+    if (dirname(path) !== dirname(target)) {
+      const text = getMarkdown(view);
+      await relocateImages(path, target);
+      if (getMarkdown(view) !== text) await app.save();
+    }
+  }
+  filesChannel && filesChannel.postMessage({ type: "renamed", store: store.id, from: path, to: target, mtime: r.mtime, fromMtime: before ? before.mtime : null });
+  toast("Renamed to “" + target + "”.", { kind: "success" });
+  return target;
+};
+// Rename for the open document: a stored one is renamed in storage, an untitled one just gets a name
+// (kept with its draft until it is saved).
+app.rename = async () => {
+  if (doc.path) return app.renamePath(doc.path);
+  const current = doc.named ? doc.name : fileBase() + ".md";
+  const ext = (current.match(/\.(md|markdown|txt)$/i) || [""])[0];
+  const value = await promptDialog({
+    title: "Name this document", label: "Name", value: current, select: [0, current.length - ext.length], confirm: "Rename",
+    note: "Kept in this browser until you save it.",
+    validate: (v) => { if (!v) return "Enter a name"; if (v.includes("/") || v.includes("\\")) return "A name cannot contain / or \\"; try { checkDocPath(/\.(md|markdown|txt)$/i.test(v) ? v : v + ".md"); return ""; } catch (e) { return e.message; } }
+  });
+  if (!value) return;
+  doc.name = /\.(md|markdown|txt)$/i.test(value) ? value : value + (ext || ".md");
+  doc.named = true;
+  writeDraft();
+  refreshTitle();
 };
 
 /* ---------- where documents live: library, folder, or a single file ---------- */
@@ -539,6 +657,7 @@ app.useLibrary = () => switchStorage(() => store.useLibrary(), () => app.openFil
 // "Open file from computer": a one-off file, opened as an untitled document (Save then stores it).
 app.openLocalFile = () => openLocal.click();
 // A document was deleted from the Open dialog: if it is the open one, it becomes an untitled draft.
+app.onFileRenamed = (from, to) => followRename(from, to);
 app.onFileRemoved = (path) => {
   if (doc.path !== path) { saveLocal("draft:" + store.id + ":" + path, null); return; } // its draft goes with it
   saveLocal(draftKey(), null);
@@ -588,7 +707,8 @@ function buildToolbar() {
       ...(store.info().canPickFolder ? [{ label: store.kind === "folder" ? "Open another folder…" : "Open folder…", icon: "Folder", run: () => app.openFolder() }] : []),
       { type: "sep" },
       { label: doc.path ? "Save" : "Save…", icon: "Save", kbd: "Mod-S", disabled: !!doc.path && !doc.dirty, run: () => app.save() },
-      { label: "Save as…", icon: "Edit", run: () => app.saveAs() },
+      { label: "Save as…", icon: "Save", run: () => app.saveAs() },
+      { label: "Rename…", icon: "Edit", kbd: "F2", run: () => app.rename() },
       { label: "Download as Markdown", icon: "Markdown", run: () => app.exportAs("md") },
       { label: "Version history…", icon: "History", disabled: !doc.path, run: () => app.showHistory() },
       { type: "sep" },
@@ -669,6 +789,7 @@ function buildToolbar() {
       { label: "Dark", icon: "Moon", indent: true, checked: settings.theme === "dark", run: () => setTheme("dark") },
       { type: "sep" },
       { label: "Spell check", icon: "Check", checked: !!settings.spellcheck, run: () => { settings.spellcheck = !settings.spellcheck; saveSettings(); applyDocSettings(); } },
+      { label: "Name new documents from their first heading", icon: "H1", checked: !!settings.headingNames, run: () => { settings.headingNames = !settings.headingNames; saveSettings(); refreshTitle(); } },
       { label: "Keyboard shortcuts", icon: "Keyboard", kbd: "Mod-/", run: () => app.showShortcuts() },
       { type: "sep" },
       { label: "Source code on GitHub", icon: "OpenLink", run: () => window.open(REPO_URL, "_blank", "noopener,noreferrer") },
@@ -825,6 +946,7 @@ export async function boot() {
   // App shortcuts that must work while focus is outside the editor (toolbar, body, the find panel)
   document.addEventListener("keydown", (e) => {
     if (e.defaultPrevented) return; // the editor's own shortcut already handled it
+    if (e.key === "F2" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !document.querySelector(".dialog")) { e.preventDefault(); app.rename(); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (!mod || e.altKey && e.code !== "KeyF") return;
     const k = e.key.toLowerCase();
@@ -858,6 +980,12 @@ export async function boot() {
   window.addEventListener("mde:update", () => {
     toast("A new version of the editor is available.", { timeout: 60000, action: { label: "Reload", run: () => { flushDraft(); location.reload(); } } });
   });
+  // A document renamed in another tab: follow it if it is the one open here.
+  if (filesChannel) filesChannel.onmessage = (e) => {
+    const m = e.data || {};
+    // the other tab's text is only up to date with the renamed file if it was based on the same version
+    if (m.type === "renamed" && m.store === store.id && followRename(m.from, m.to, m.fromMtime != null && doc.mtime === m.fromMtime ? m.mtime : undefined)) toast("This document was renamed to “" + m.to + "” in another tab.");
+  };
   // Drafts cleared by earlier versions were stored as "null"; remove those leftovers.
   for (const k of localKeys("draft:")) if (load(k, undefined) === null) saveLocal(k, null);
   $("#scroller").addEventListener("mousedown", (e) => {
@@ -877,12 +1005,14 @@ export async function boot() {
   const last = load("last", {}) || {};
   const want = params.get("file") || (last.store === store.id ? last.path : null);
   const untitled = load("draft:untitled", null);
+  // the untitled draft comes back with the name it was given
+  const untitledMeta = () => ({ path: null, savedMarkdown: "", ...(untitled.named && untitled.name ? { name: untitled.name, named: true } : {}) });
   if (want) {
     await app.openPath(want, { skipConfirm: true });
-    if (!doc.path && untitled) setDocument(untitled.markdown, { savedMarkdown: "" });
+    if (!doc.path && untitled) setDocument(untitled.markdown || "", untitledMeta());
   }
   if (!doc.path && !want) {
-    if (untitled && untitled.markdown) setDocument(untitled.markdown, { path: null, savedMarkdown: "" });
+    if (untitled && (untitled.markdown || untitled.named)) setDocument(untitled.markdown || "", untitledMeta());
     else setDocument(SAMPLE, { path: null, name: "System Commands (Emacs Edition).md", savedMarkdown: null });
   } else if (!doc.path && !untitled) setDocument(SAMPLE, { path: null, name: "System Commands (Emacs Edition).md", savedMarkdown: null });
 

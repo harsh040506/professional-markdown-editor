@@ -95,6 +95,8 @@ Collapsible sections can export open, or as summaries only, which is handy for a
 
 - **Find and replace** with match case, whole words and regular expressions (including `$1` groups). Every match is highlighted; Replace All is one Undo step.
 - **Version history.** Every save keeps the text it replaced (last 50 per document). Restore one into the editor as an ordinary change, so Undo still works.
+- **Rename** from the document menu, with <kbd>F2</kbd>, or with the pencil in the Open dialog. Drafts and version history move with the file. The file name is the document's name; a new, unnamed document takes its first heading until you name it (switch that off in More).
+- **Front matter** (`---` YAML or `+++` TOML at the top, as used by Jekyll, Hugo, Obsidian and others) is shown as a small Properties panel and saved back exactly as written. Exports leave it out. Add one with `/properties`.
 - **Two places to keep files.** A **browser library** that works everywhere, or **folder mode** to edit a real folder on your computer (Chrome, Edge and other Chromium browsers).
 - **Images** are stored beside the document in `assets/`, so the Markdown stays small and portable. Paste or drop them in.
 - **Works offline** and installs as an app. Installed copies can be chosen as the opener for `.md` files.
@@ -202,6 +204,7 @@ The host only ever serves files. After the page has loaded there is no network t
 | | Windows / Linux | Mac |
 |---|---|---|
 | Save · Open | <kbd>Ctrl</kbd>+<kbd>S</kbd> · <kbd>Ctrl</kbd>+<kbd>O</kbd> | <kbd>⌘</kbd>+<kbd>S</kbd> · <kbd>⌘</kbd>+<kbd>O</kbd> |
+| Rename | <kbd>F2</kbd> | <kbd>F2</kbd> |
 | Insert any block | <kbd>/</kbd> on an empty line | same |
 | Find · Replace | <kbd>Ctrl</kbd>+<kbd>F</kbd> · <kbd>Ctrl</kbd>+<kbd>H</kbd> | <kbd>⌘</kbd>+<kbd>F</kbd> · <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>F</kbd> |
 | Move block up · down | <kbd>Alt</kbd>+<kbd>↑</kbd> · <kbd>↓</kbd> | <kbd>⌥</kbd>+<kbd>↑</kbd> · <kbd>↓</kbd> |

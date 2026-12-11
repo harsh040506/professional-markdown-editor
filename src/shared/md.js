@@ -12,6 +12,7 @@
  *   - [ ] / - [x] items             -> task_list_* / task_item_* (meta.checked)
  *   <u> <sub> <sup> <mark> <kbd> …  -> the matching mark tokens (see TAG_MAP)
  *   any other HTML block            -> html_raw (kept as literal source, never rendered as HTML)
+ *   --- YAML --- / +++ TOML +++     -> front_matter (only at the very top; content kept byte for byte)
  *
  * Round-trip contract: the editor's serializer (client/markdown.js) writes these constructs back in
  * the same form, and token metadata such as the math layout exists only so that it can. Any change
@@ -147,6 +148,65 @@ function mathBlock(state, startLine, endLine, silent) {
   t.map = [startLine, next + 1];
   state.line = next + 1;
   return true;
+}
+
+/* ---------- front matter: --- yaml --- at the top of the file ---------- */
+/**
+ * Block rule for front matter: a block of YAML between "---" lines (or TOML between "+++" lines) that
+ * starts on the file's first line. Obsidian, Hugo, Jekyll, Quarto, Astro and Docusaurus files begin this
+ * way. Without this rule the opening "---" would be read as a rule and the closing one would turn the
+ * last YAML line into a setext heading, so the properties were rewritten on the first save.
+ *
+ * The YAML is not interpreted: token.content holds it exactly as written (without the fences), and
+ * token.markup the fence ("---" or "+++"). A "..." line also closes YAML front matter, as YAML allows.
+ * An opening fence with no closing one is not front matter (the text is read as Markdown as before).
+ */
+function frontMatter(state, startLine, endLine, silent) {
+  if (startLine !== 0 || state.blkIndent !== 0 || state.parentType !== "root") return false;
+  const first = state.src.slice(state.bMarks[0], state.eMarks[0]);
+  const fence = /^(-{3}|\+{3})\s*$/.exec(first);
+  if (!fence || state.tShift[0] !== 0) return false;
+  const close = fence[1] === "---" ? /^(---|\.\.\.)\s*$/ : /^\+{3}\s*$/;
+  let next = 1;
+  for (; next < endLine; next++) {
+    const line = state.src.slice(state.bMarks[next] + state.tShift[next], state.eMarks[next]);
+    if (state.tShift[next] === 0 && close.test(line)) break;
+  }
+  if (next >= endLine) return false;
+  // A document may also start with a thematic break; it is front matter only when the first line inside
+  // looks like a property ("title: x", "title = x", "[params]") or a comment, or there is nothing inside.
+  for (let l = 1; l < next; l++) {
+    const line = state.src.slice(state.bMarks[l], state.eMarks[l]);
+    if (!line.trim()) continue;
+    const yamlish = fence[1] === "---" ? /^(#|[^\s:#][^:]*:(\s|$)|-\s)/ : /^(#|\[|[\w."'-]+\s*=)/;
+    if (!yamlish.test(line)) return false;
+    break;
+  }
+  if (silent) return true;
+  const t = state.push("front_matter", "", 0);
+  t.block = true;
+  t.markup = fence[1];
+  t.content = next > 1 ? state.src.slice(state.bMarks[1], state.eMarks[next - 1]) : "";
+  t.map = [0, next + 1];
+  state.line = next + 1;
+  return true;
+}
+
+/**
+ * Reads simple "key: value" pairs from YAML front matter, for the document title and the properties
+ * panel's summary. Not a YAML parser: nested values, lists and multi-line strings are left out, and
+ * quotes around a value are removed.
+ * @param {string} yaml
+ * @returns {Record<string, string>}
+ */
+export function frontMatterFields(yaml) {
+  const out = {};
+  for (const line of String(yaml || "").split(/\r?\n/)) {
+    const m = /^([A-Za-z_][\w-]*)\s*[:=]\s*(.*)$/.exec(line);
+    if (!m || !m[2].trim()) continue;
+    out[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
+  return out;
 }
 
 /* ---------- ==highlight== ---------- */
@@ -524,6 +584,7 @@ export function createMarkdown() {
   const md = new MarkdownIt("default", { html: true, linkify: false, typographer: false, breaks: false });
   md.normalizeLink = (url) => url; // keep link targets exactly as written
   md.normalizeLinkText = (url) => url;
+  md.block.ruler.before("table", "front_matter", frontMatter);
   md.block.ruler.before("fence", "math_block", mathBlock, { alt: ["paragraph", "reference", "blockquote", "list"] });
   md.inline.ruler.before("escape", "math_inline", mathInline);
   md.inline.ruler.before("emphasis", "highlight", highlight);

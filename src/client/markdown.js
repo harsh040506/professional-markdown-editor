@@ -47,6 +47,7 @@ const parser = new MarkdownParser(schema, md, {
   code_block: { block: "code_block", noCloseToken: true },
   fence: { block: "code_block", getAttrs: (tok) => ({ language: (tok.info || "").trim().split(/\s+/)[0] || "" }), noCloseToken: true },
   html_raw: { block: "html_raw", noCloseToken: true },
+  front_matter: { block: "front_matter", noCloseToken: true, getAttrs: (tok) => ({ fence: tok.markup === "+++" ? "+++" : "---" }) },
   math_block: { node: "math_block", getAttrs: (tok) => ({ tex: tok.content, layout: (tok.meta && tok.meta.layout) || "fenced" }) },
   math_inline: { node: "math_inline", getAttrs: (tok) => ({ tex: tok.content, display: !!(tok.meta && tok.meta.display) }) },
   details: { block: "details", getAttrs: (tok) => ({ open: !!(tok.meta && tok.meta.open) }) },
@@ -146,6 +147,15 @@ const nodes = {
     state.closeBlock(node);
   },
   html_raw(state, node) { state.text(node.textContent, false); state.closeBlock(node); },
+  // Written back exactly as it was read: fence, the text as typed, fence (YAML may close with "..." in
+  // the source; it is written back with the opening fence, which every tool reads the same way).
+  front_matter(state, node) {
+    const fence = node.attrs.fence || "---";
+    state.write(fence + "\n");
+    if (node.textContent) { state.text(node.textContent.replace(/\n+$/, ""), false); state.write("\n"); }
+    state.write(fence);
+    state.closeBlock(node);
+  },
   math_block(state, node) {
     const tex = node.attrs.tex.trim();
     const layout = node.attrs.layout;

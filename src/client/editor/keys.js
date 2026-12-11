@@ -157,7 +157,8 @@ export function buildInputRules() { return inputRules({ rules: rules.filter(Bool
 export function buildKeymap(app) {
   const k = {
     "Mod-z": undo, "Shift-Mod-z": redo, "Mod-y": redo,
-    Backspace: chainCommands(undoInputRule, C.resetBlockOnBackspace),
+    Backspace: chainCommands(undoInputRule, C.guardFrontMatter(-1), C.resetBlockOnBackspace),
+    Delete: C.guardFrontMatter(1),
     "Mod-b": C.toggleBold, "Mod-i": C.toggleItalic, "Mod-u": C.toggleUnderline,
     "Mod-Shift-x": C.toggleStrike, "Mod-Shift-s": C.toggleStrike, "Mod-e": C.toggleCode, "Mod-Shift-h": C.toggleHighlight,
     "Mod-,": C.toggleSub, "Mod-.": C.toggleSup,
@@ -209,13 +210,13 @@ export const SHORTCUTS = [
   ] },
   { group: "Markdown as you type", items: [
     ["# Heading", "# Space"], ["Bulleted list", "- Space"], ["Numbered list", "1. Space"], ["Checklist", "[ ] Space"],
-    ["Quote", "> Space"], ["Code block", "``` Space"], ["Equation", "$$ Space"], ["Inline equation", "$x$"], ["Divider", "---"], ["Commands", "/"]
+    ["Quote", "> Space"], ["Code block", "``` Space"], ["Equation", "$$ Space"], ["Inline equation", "$x$"], ["Divider", "---"], ["Properties (front matter)", "/properties Enter"], ["Commands", "/"]
   ] },
   { group: "Find", items: [
     ["Find", "Mod-F"], ["Find and replace", "Mod-H / Mod-Alt-F"], ["Next / previous match", "Enter / Shift-Enter"],
     ["Next match (in the page)", "F3 / Mod-G"], ["Match case · whole word · regex", "Alt-C / Alt-W / Alt-R"], ["Replace all", "Mod-Enter"]
   ] },
   { group: "File", items: [
-    ["Save", "Mod-S"], ["Open", "Mod-O"], ["Export PDF", "Mod-P / Mod-Shift-P"], ["Undo", "Mod-Z"], ["Redo", "Mod-Shift-Z"], ["Lock / unlock (view only)", "Mod-Shift-L"], ["Shortcuts", "Mod-/"]
+    ["Save", "Mod-S"], ["Open", "Mod-O"], ["Rename", "F2"], ["Export PDF", "Mod-P / Mod-Shift-P"], ["Undo", "Mod-Z"], ["Redo", "Mod-Shift-Z"], ["Lock / unlock (view only)", "Mod-Shift-L"], ["Shortcuts", "Mod-/"]
   ] }
 ];

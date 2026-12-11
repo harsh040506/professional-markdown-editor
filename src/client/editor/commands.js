@@ -544,5 +544,49 @@ export function exitCodeOnDoubleEnter(state, dispatch) {
   return true;
 }
 
+/* ---------- front matter (the Properties panel) ---------- */
+/**
+ * Adds front matter at the top of the document, or moves the cursor into it when there is one already.
+ * A new block starts with "title: " followed by the document's first heading, if it has one.
+ */
+export function insertFrontMatter(state, dispatch) {
+  const first = state.doc.firstChild;
+  if (first && first.type === N.front_matter) {
+    if (dispatch) dispatch(state.tr.setSelection(TextSelection.create(state.doc, 1 + first.content.size)).scrollIntoView());
+    return true;
+  }
+  const heading = first && first.type === N.heading ? first.textContent.trim() : "";
+  const text = "title: " + (heading ? JSON.stringify(heading).slice(1, -1) : "");
+  const node = N.front_matter.create({ fence: "---" }, schema.text(text));
+  if (dispatch) {
+    const tr = state.tr.insert(0, node);
+    dispatch(tr.setSelection(TextSelection.create(tr.doc, 1 + text.length)).scrollIntoView());
+  }
+  return true;
+}
+
+/**
+ * Keeps the Properties panel and the text below it apart: Backspace at the start of the first block
+ * after the front matter, or Delete at the end of the front matter, would otherwise merge the two (the
+ * panel is a text block). Backspace in an empty Properties panel removes it.
+ */
+export function guardFrontMatter(dir) {
+  return (state, dispatch) => {
+    const { $from, empty } = state.selection;
+    const fm = state.doc.firstChild;
+    if (!empty || !fm || fm.type !== N.front_matter) return false;
+    if ($from.parent.type === N.front_matter) {
+      if (dir < 0 && $from.parentOffset === 0 && !fm.content.size) {
+        if (dispatch) dispatch(state.tr.delete(0, fm.nodeSize).scrollIntoView());
+        return true;
+      }
+      return dir > 0 && $from.parentOffset === fm.content.size;
+    }
+    // Backspace at the very start of a text block right after the panel (a list or quote there lifts its
+    // first item out as usual, so only top-level text blocks are guarded)
+    return dir < 0 && $from.depth === 1 && $from.parentOffset === 0 && $from.index(0) === 1;
+  };
+}
+
 // Re-exported for the keymap: leave a code block into a new paragraph below (Mod-Enter / Shift-Enter).
 export { exitCode };

@@ -86,6 +86,7 @@ export const store = {
   read: (path) => backend.read(path),
   write: (path, content, baseMtime, force) => backend.write(path, content, baseMtime, force),
   remove: (path) => backend.remove(path),
+  rename: (from, to) => backend.rename(from, to),
   history: (path) => backend.history(path),
   version: (path, id) => backend.version(path, id),
   saveAsset: (docPath, name, blob) => backend.saveAsset(docPath, name, blob),
