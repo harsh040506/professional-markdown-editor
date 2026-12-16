@@ -179,6 +179,8 @@ function imageBlob(src, docPath) {
   return isDirectSrc(src) ? fetchRemote(src) : loadLocalImage(src, docPath);
 }
 
+// Word export in the browser: loads the document's images and draws its diagrams as PNG (Word shows
+// neither SVG nor Mermaid), then hands everything to docx.js. Resolves with the .docx as a Blob.
 export async function exportDocx({ markdown, title, docPath, options = {} }) {
   const tokens = parse(markdown);
   const srcs = imageSources(tokens);

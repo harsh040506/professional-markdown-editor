@@ -293,6 +293,7 @@ export function insertBlock(node, { select = "inside" } = {}) {
   };
 }
 
+// Inserts a divider (---) and puts the cursor after it.
 export function insertHorizontalRule(state, dispatch) {
   return insertBlock(N.horizontal_rule.create(), { select: "after" })(state, dispatch);
 }

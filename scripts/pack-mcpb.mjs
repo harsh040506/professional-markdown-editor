@@ -10,6 +10,7 @@ import JSZip from "jszip";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// Writes the Claude Desktop extension (a zip with the MCP server bundled into one file and its manifest).
 export async function packMcpb(outFile = path.join(root, "dist", "markdown-editor.mcpb")) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "mcp", "manifest.json"), "utf8"));
@@ -17,7 +18,7 @@ export async function packMcpb(outFile = path.join(root, "dist", "markdown-edito
   const bundle = await esbuild.build({
     entryPoints: [path.join(root, "mcp", "server.mjs")], bundle: true, platform: "node", format: "esm",
     target: "node18", write: false, legalComments: "inline", logLevel: "warning",
-    banner: { js: "// Markdown editor MCP server " + pkg.version + " (MIT). Source: https://github.com/harsh040506/professional-markdown-editor/tree/main/mcp" }
+    banner: { js: "// Markdown editor MCP server " + pkg.version + " (PolyForm Noncommercial 1.0.0). Source: https://github.com/harsh040506/professional-markdown-editor/tree/main/mcp" }
   });
   const zip = new JSZip();
   // a fixed date keeps the file identical from build to build when nothing changed

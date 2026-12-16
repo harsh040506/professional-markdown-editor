@@ -16,8 +16,11 @@ import { fail } from "./common.js";
 export const library = new LibraryBackend();
 let backend = library;
 
+// Folder mode needs the File System Access API, which only Chromium browsers have.
 export const folderSupported = () => typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
 
+// The storage the app talks to: the browser library or an opened folder, behind one interface, plus
+// remembering the folder between visits.
 export const store = {
   // The folder remembered from an earlier visit whose access has to be confirmed again: {name, handle, id} or null.
   pendingFolder: null,

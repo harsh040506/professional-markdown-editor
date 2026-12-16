@@ -43,17 +43,33 @@ Every source file starts with a comment describing its role and the rules it mus
 
 ## Version numbers
 
-The version is written in `package.json` and read from there by the build (the More menu shows it) and by the Claude Desktop extension. `mcp/server.mjs` and `mcp/manifest.json` repeat it, and `npm test` checks that all three match. Add a line for every change people will notice to [CHANGELOG.md](CHANGELOG.md).
+The version is written in `package.json` (and its lockfile) and read from there by the build (the More menu shows it) and by the Claude Desktop extension. `mcp/server.mjs` and `mcp/manifest.json` repeat it, and `npm test` checks that all three match. The README badge and the top heading of [CHANGELOG.md](CHANGELOG.md) carry it too; add a line there for every change people will notice.
 
-## Dependencies and licenses
+## Pictures
 
-The project is MIT. New dependencies should be permissively licensed (MIT, BSD, ISC, Apache-2.0, or OFL for fonts). After adding or updating one, run:
+| File | Used for | How it is made |
+|---|---|---|
+| `docs/images/cover.jpg` | The README header | Designed by hand; no script makes it |
+| `docs/images/features/*.jpg` | The README feature pictures | Screenshots of the real app on a background, designed by hand |
+| `docs/images/social-preview.jpg` | The repository's link preview on GitHub (1280×640) | Designed by hand |
+| `public/og-image.jpg` | The website's link preview (1200×630, Open Graph) | Designed by hand |
+| `docs/images/demo.gif` | The clip at the top of the README | `npm run demo` records it from the real app (needs Chrome, Edge or Chromium) |
+
+GitHub doesn't read the social preview from the repository, so after changing `docs/images/social-preview.jpg`, upload it again under Settings → General → Social preview. Keep pictures under 1 MB each.
+
+## Dependencies and licences
+
+New dependencies should be permissively licensed (MIT, BSD, ISC, Apache-2.0, or OFL for fonts). After adding or updating one, run:
 
 ```bash
 npm run notices
 ```
 
-and commit the regenerated `THIRD_PARTY_NOTICES.md`. CI fails if it is out of date. Please do not add fonts, icons or images unless their license allows redistribution in an MIT project, and say where they came from in the pull request.
+and commit the regenerated `THIRD_PARTY_NOTICES.md`. CI fails if it is out of date. Please do not add fonts, icons or images unless their licence allows them to be shipped with the app, and say where they came from in the pull request.
+
+## Licence of contributions
+
+Professional Markdown Editor is published under the [PolyForm Noncommercial License 1.0.0](LICENSE). By opening a pull request, you agree that your contribution is published under the same licence, and that the copyright holder may also license it to others on other terms, including commercial ones. If you can't agree to that, please say so in the pull request before it is merged.
 
 ## Security headers
 

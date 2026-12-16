@@ -714,6 +714,8 @@ const CALLOUT_FAMILY = { note: "note", info: "note", todo: "note", abstract: "no
   important: "important", question: "important", help: "important", faq: "important", example: "important", quote: "important", cite: "important",
   warning: "warning", attention: "warning",
   caution: "caution", danger: "caution", error: "caution", failure: "caution", fail: "caution", missing: "caution", bug: "caution" };
+// Which of the five GitHub callout looks a callout takes: Obsidian's extra types (tip, faq, bug …) map
+// onto the nearest one, and an unknown type is drawn as a note.
 export function calloutFamily(c) { return CALLOUT_FAMILY[String((c && c.type) || "").toLowerCase()] || "note"; }
 
 /* ---------- [[toc]]: a table of contents built from the headings ---------- */

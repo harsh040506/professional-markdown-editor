@@ -18,6 +18,8 @@ import { DriveRemote, signIn, storedToken, forgetToken, builtInClientId } from "
 
 const EVERY = 2 * 60_000;
 
+// Makes the sync controller for this page. The callbacks tell the page when documents changed, when the
+// status line should change, when Google needs a new sign-in and when two devices edited the same file.
 export function createSync({ onChanged = () => {}, onStatus = () => {}, onNeedsSignIn = () => {}, onConflicts = () => {} } = {}) {
   let cfg = { on: false, clientId: "", last: 0, error: "", ...(load("sync", {}) || {}) };
   const saveCfg = () => saveLocal("sync", cfg);

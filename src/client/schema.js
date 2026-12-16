@@ -41,6 +41,7 @@ const tables = tableNodes({
   }
 });
 
+// The one schema used by the editor, the Markdown parser and the serializer.
 export const schema = new Schema({
   nodes: {
     // The document is one or more blocks; an empty document still holds one empty paragraph. Front matter

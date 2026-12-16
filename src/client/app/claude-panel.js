@@ -6,6 +6,8 @@
 import { h, svg } from "../ui/dom.js";
 import { dialog, copyText } from "../ui/overlay.js";
 
+// Opens the dialog. folderName is the open folder (null in the browser library); openFolder lets the
+// dialog offer to pick one; guideUrl links to docs/claude.md.
 export function openClaudeDialog({ folderName, canPickFolder, openFolder, guideUrl }) {
   const code = (text) => h("div", { class: "sync-copy-row" }, h("code", null, text),
     h("button", { class: "icon-btn", type: "button", "data-tip": "Copy", "aria-label": "Copy command", onclick: () => copyText(text) }, svg("Copy", 15)));

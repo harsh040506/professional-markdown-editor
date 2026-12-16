@@ -20,6 +20,8 @@ import { checkDocPath, dirOf, baseOf, assetName, fail, friendly, samePathIgnorin
 
 const SCOPE = (id, path) => id + ":" + path;
 
+// Documents in a folder on this computer, through the File System Access API. Same interface as
+// LibraryBackend, so the app does not need to know which one is active.
 export class FolderBackend {
   kind = "folder";
   constructor(handle, id) {

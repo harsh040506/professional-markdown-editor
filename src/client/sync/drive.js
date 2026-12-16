@@ -18,6 +18,7 @@
  */
 /* global __GOOGLE_CLIENT_ID__ */
 
+// The only Drive access asked for: the app's own hidden folder, never the rest of the person's Drive.
 export const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
@@ -40,6 +41,7 @@ export function storedToken() {
     return t && t.token && t.exp > Date.now() + 60_000 ? t : null;
   } catch { return null; }
 }
+// Drops the stored access token, so the next sync needs a new sign-in.
 export function forgetToken() { try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } }
 
 /**
@@ -78,6 +80,8 @@ export function signIn(clientId, { hint } = {}) {
 
 /* ---------- Drive files in appDataFolder ---------- */
 
+// The files in the app folder, as the sync engine sees the remote side: list, download, create, update,
+// rename and remove. Each call takes a fresh token from getToken.
 export class DriveRemote {
   constructor(getToken) { this.getToken = getToken; }
 
