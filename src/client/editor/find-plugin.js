@@ -16,6 +16,7 @@ import { h, svg, debounce } from "../ui/dom.js";
 import { toast } from "../ui/overlay.js";
 import { buildQuery, findMatches, expandReplacement, replaceMatch, replaceAll, MAX_MATCHES } from "./search.js";
 
+// The plugin's key, used to read its state and to open, search or close it from outside.
 export const findKey = new PluginKey("find");
 
 // The last search, shared by every document opened in this page.
@@ -39,6 +40,7 @@ function compute(doc, near) {
   return { open: true, matches, truncated, error, current, decos };
 }
 
+// The plugin itself: keeps the matches and their highlights in step with the document while the panel is open.
 export function findPlugin() {
   return new Plugin({
     key: findKey,
@@ -156,6 +158,8 @@ function replaceEvery(view) {
   toast("Replaced " + n.toLocaleString() + (n === 1 ? " match" : " matches") + (st.truncated ? ". There may be more: replace again to continue." : ". Undo to take it back."), { kind: "success", timeout: 4000 });
 }
 
+// Closes the panel, clears the highlights and (unless told not to) returns the cursor to the document.
+// Returns false when the panel was not open, so Escape can fall through to other handlers.
 export function closeFind(view, { focus = true } = {}) {
   if (!panel || !panel.isOpen()) return false;
   panel.hide();

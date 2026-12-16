@@ -20,6 +20,7 @@
  */
 import { isOpenable } from "../../shared/formats.js";
 export { isOpenable };
+// File names that open as Markdown.
 export const MD_EXT = /\.(md|markdown|mdx)$/i;
 // Image types the editor can store, and the extension used for each (taken from the type, never from the
 // uploaded name, so "x.exe" sent as a PNG is stored as x.png).

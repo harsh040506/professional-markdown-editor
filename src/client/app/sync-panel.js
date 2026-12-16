@@ -6,6 +6,7 @@ import { h, svg } from "../ui/dom.js";
 import { dialog, textField, toast, confirmDialog, copyText } from "../ui/overlay.js";
 import { redirectUri, appOrigin, looksLikeClientId } from "../sync/drive.js";
 
+// "just now", "5 minutes ago" …: when sync last ran, for the dialog and the status line.
 export function ago(t) {
   if (!t) return "never";
   const s = Math.round((Date.now() - t) / 1000);
@@ -23,6 +24,7 @@ const copyRow = (label, value) => h("div", { class: "sync-copy" },
     h("code", null, value),
     h("button", { class: "icon-btn", type: "button", "data-tip": "Copy", "aria-label": "Copy " + label, onclick: () => copyText(value) }, svg("Copy", 15))));
 
+// Opens the dialog for the sync controller made by createSync (sync/sync.js).
 export function openSyncDialog(sync, { guideUrl }) {
   const st = sync.status();
   if (!st.on) return setup(sync, st, guideUrl);
@@ -89,6 +91,7 @@ function setup(sync, st, guideUrl) {
   });
 }
 
+// One line on what a sync did, such as "2 sent, 1 received.", for the message after it finishes.
 export function summary(out) {
   const parts = [];
   if (out.up) parts.push(out.up + " sent");

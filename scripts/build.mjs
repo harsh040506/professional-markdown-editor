@@ -143,12 +143,13 @@ function buildStatic() {
   copyDir(path.join(root, "public"), dist, (p) => path.basename(p) === "index.html" && path.dirname(p) === path.join(root, "public"));
   buildFonts();
   buildKatex();
-  // The minified bundle carries no license notices, so they travel beside it as plain text files that
-  // the app links to (More menu → Open-source licenses).
+  // The minified bundle carries no license notices, so the app's own licence and the third-party notices
+  // travel beside it as plain text files that the More menu links to.
   copyFile(path.join(root, "LICENSE"), path.join(dist, "LICENSE.txt"));
   if (fs.existsSync(path.join(root, "THIRD_PARTY_NOTICES.md"))) copyFile(path.join(root, "THIRD_PARTY_NOTICES.md"), path.join(dist, "THIRD_PARTY_NOTICES.txt"));
 }
 
+// Builds the whole site into dist/. With dev, the bundle is left unminified and keeps source maps.
 export async function build({ dev = false } = {}) {
   fs.rmSync(dist, { recursive: true, force: true });
   fs.mkdirSync(dist, { recursive: true });

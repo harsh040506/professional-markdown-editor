@@ -30,6 +30,8 @@ function globalHeaders(dir) {
   return out;
 }
 
+// Serves a built site the way a static host would, with the headers from public/_headers. Resolves with
+// { server, url }; port 0 picks a free port (used by the tests).
 export function serve({ dir = path.join(root, "dist"), port = 4318, host = "127.0.0.1" } = {}) {
   const headers = globalHeaders(dir);
   const server = http.createServer((req, res) => {

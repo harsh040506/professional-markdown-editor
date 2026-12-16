@@ -32,6 +32,8 @@ function buildAll(doc) {
   return DecorationSet.create(doc, decos);
 }
 
+// Colours code blocks. Only the blocks a transaction touched are highlighted again, so typing in a long
+// document stays fast.
 export function highlightPlugin() {
   return new Plugin({
     key: highlightKey,

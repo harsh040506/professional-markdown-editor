@@ -15,6 +15,7 @@ import { checkDocPath, dirOf, assetName, fail, friendly, samePathIgnoringCase, M
 
 const SCOPE = (path) => "library:" + path;
 
+// Documents kept in this browser's IndexedDB. Same interface as FolderBackend.
 export class LibraryBackend {
   kind = "library";
   id = "library";

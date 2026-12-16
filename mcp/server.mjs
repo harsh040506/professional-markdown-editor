@@ -26,6 +26,7 @@ const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /* ---------- the folder ---------- */
 
+// The tools Claude can call, each limited to rootDir: no path may leave the folder. Returns { root, tools }.
 export function createFolderTools(rootDir) {
   const root = path.resolve(rootDir);
   let realRoot = null;
@@ -284,6 +285,7 @@ export function createFolderTools(rootDir) {
 
 /* ---------- MCP over stdio ---------- */
 
+// Answers MCP requests (initialize, tools/list, tools/call …) for one folder. Returns { root, handle }.
 export function createServer(folder) {
   const { root, tools } = createFolderTools(folder);
   const list = Object.entries(tools).map(([name, t]) => ({

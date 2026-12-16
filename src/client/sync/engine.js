@@ -19,6 +19,7 @@
  * Images are copied both ways by name and never deleted: their names are unique, so they do not conflict.
  */
 
+// The sync state of a device that has never synced: no file recorded as synced, nothing waiting to be sent.
 export const emptyState = () => ({ files: {}, pending: [] });
 
 // A free name beside `path` for the other device's text: "a/b.md" → "a/b (other device).md", then "(other device 2)".

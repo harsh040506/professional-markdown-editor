@@ -9,6 +9,7 @@
 const NAME = "mde", VERSION = 1;
 let opening = null;
 
+// Opens (and on first use creates) the database. Every caller shares the one connection.
 export function openDB() {
   if (!opening) {
     opening = new Promise((resolve, reject) => {
