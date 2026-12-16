@@ -42,7 +42,7 @@
     "test:e2e": "node test/e2e.mjs",
     "notices": "node scripts/notices.mjs",
     "icons": "node scripts/make-icons.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "demo": "node scripts/demo-gif.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",

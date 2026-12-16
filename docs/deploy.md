@@ -39,7 +39,7 @@ Set `SITE_URL` when building so the social-card tags use absolute addresses (on 
 SITE_URL=https://editor.example.com npm run build
 ```
 
-On Cloudflare and Vercel, add it as a build environment variable. The link-preview image is `public/og-image.png`; `npm run screenshots` and `node scripts/promo.mjs` regenerate it.
+On Cloudflare and Vercel, add it as a build environment variable. The link-preview image is `public/og-image.jpg` (1200×630); replace it to change how links to your copy look.
 
 ## Sync across devices
 

@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="Professional Markdown Editor: write Markdown the way it will look" width="100%">
+<img src="docs/images/cover.jpg" alt="Professional Markdown Editor: write Markdown the way it will look" width="100%">
 
 <br>
 
-[![Version 2.0.0](https://img.shields.io/badge/version-2.0.0-2a78d6.svg)](CHANGELOG.md)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2a78d6.svg)](LICENSE)
+[![Version 3.0.0](https://img.shields.io/badge/version-3.0.0-2a78d6.svg)](CHANGELOG.md)
+[![Licence: PolyForm Noncommercial](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-2a78d6.svg)](LICENSE)
 [![CI](https://github.com/harsh040506/professional-markdown-editor/actions/workflows/ci.yml/badge.svg)](https://github.com/harsh040506/professional-markdown-editor/actions/workflows/ci.yml)
 ![Runs in your Browser](https://img.shields.io/badge/runs%20in-your%20browser-1e754f.svg)
 ![No Server](https://img.shields.io/badge/server-none-1e754f.svg)
 ![Works Offline](https://img.shields.io/badge/works-offline-1e754f.svg)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-b56959.svg)](CONTRIBUTING.md)
 
-**A WYSIWYG Markdown Editor that lives in a browser tab.**<br>
+**A WYSIWYG Markdown editor that lives in a browser tab.**<br>
 Math, diagrams and tables as you type. Export to PDF, Word (with real equations) and HTML.<br>
 No account. No server. No tracking. Your files stay on your devices, with optional sync through your own Google Drive.
 
-[**Try it**](https://professional-markdown-editor.vercel.app) · [What's new in 2.0](CHANGELOG.md) · [Deploy your own](#deploy-your-own-free) · [Features](#what-you-get) · [Contribute](CONTRIBUTING.md)
+[**Try it**](https://professional-markdown-editor.vercel.app) · [What's new in 3.0](CHANGELOG.md#300-2026-12-16) · [Deploy your own](#deploy-your-own-free) · [Features](#what-you-get) · [Contribute](CONTRIBUTING.md)
 
 <br>
 
@@ -28,13 +28,13 @@ No account. No server. No tracking. Your files stay on your devices, with option
 
 ## Why this exists
 
-Most Markdown tools make you pick: a split screen full of asterisks, or a polished app that is paid, closed, or tied to an account. This editor aims at the gap:
+Most Markdown tools make you pick: a split screen full of asterisks, or a polished app that is paid, closed or tied to an account. This editor aims at the gap:
 
 |  | Professional Markdown Editor | Typora | MarkText | StackEdit |
 |---|:---:|:---:|:---:|:---:|
 | Edit the formatted page directly (WYSIWYG) | ✅ | ✅ | ✅ | split view |
-| Open source | ✅ MIT | ❌ | ✅ | ✅ |
-| Free | ✅ | paid | ✅ | ✅ |
+| Source code you can read and change | ✅ ([licence](#licence)) | ❌ | ✅ | ✅ |
+| Free | ✅ for personal use | paid | ✅ | ✅ |
 | Nothing to install (runs in the browser) | ✅ | ❌ | ❌ | ✅ |
 | Works offline, installable | ✅ | ✅ | ✅ | partly |
 | Your files stay on your computer | ✅ (sync optional) | ✅ | ✅ | optional sync |
@@ -55,14 +55,14 @@ There is no separate Markdown view. Type `#`, `-`, `[ ]`, `>` or three backticks
 </td>
 <td width="50%" valign="top">
 
-<img src="docs/images/slash-menu.png" alt="The slash menu listing headings, lists, quotes, code and more">
+<img src="docs/images/features/slash-menu.jpg" alt="The slash menu open on an empty line, listing headings, lists, quotes, code blocks and more">
 
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 
-<img src="docs/images/hero-light.png" alt="A document with an equation, highlighted Python code and a table">
+<img src="docs/images/features/equations.jpg" alt="An equation being edited: its LaTeX in a small box with the rendered result under it, above a table and a diagram">
 
 </td>
 <td width="50%" valign="top">
@@ -83,7 +83,7 @@ Collapsible sections can export open, or as summaries only, which is handy for a
 </td>
 <td width="50%" valign="top">
 
-<img src="docs/images/export-pdf.png" alt="The first page of an exported PDF: heading, equation, code, table, diagram and checklist">
+<img src="docs/images/features/export.jpg" alt="The Export menu offering PDF, Word, Markdown and HTML">
 
 </td>
 </tr>
@@ -118,13 +118,16 @@ Collapsible sections can export open, or as summaries only, which is handy for a
 </details>
 
 <p align="center">
-  <img src="docs/images/hero-dark.png" alt="The same document in dark mode" width="49%">
-  <img src="docs/images/mobile.png" alt="The editor on a phone" width="22%">
-  <img src="docs/images/open-dialog.png" alt="The Open dialog listing saved documents" width="26%">
+  <img src="docs/images/features/hero.jpg" alt="The editor open on its welcome page, with a table of contents and formatted text" width="100%">
 </p>
 <p align="center">
-  <img src="docs/images/selection.png" alt="Selecting text brings up a formatting bar" width="49%">
-  <img src="docs/images/export-dialog.png" alt="The PDF export dialog: page size, margins, page numbers, title header" width="35%">
+  <img src="docs/images/features/diagrams.jpg" alt="A Mermaid flowchart drawn inside the document" width="49%">
+  <img src="docs/images/features/focus-outline.jpg" alt="Focus mode dims every paragraph but the one being written, with the outline sidebar on the left" width="49%">
+</p>
+<p align="center">
+  <img src="docs/images/features/code-languages.jpg" alt="A code block with its language list open" width="31%">
+  <img src="docs/images/features/callouts.jpg" alt="A note callout, a section that folds, a list and a footnote in one document" width="35.5%">
+  <img src="docs/images/features/more-menu.jpg" alt="The More menu: find and replace, theme, spell check, focus mode, sync and Claude" width="31%">
 </p>
 
 ## Try it in 10 seconds
@@ -133,7 +136,7 @@ Open the [live editor](https://professional-markdown-editor.vercel.app) and star
 
 ## Deploy your own, free
 
-It is a folder of static files, so any static host works. No database and no functions. The one optional environment variable, `MDE_GOOGLE_CLIENT_ID`, turns on sync across devices for everyone who uses your copy ([docs/sync.md](docs/sync.md)).
+It is a folder of static files, so any static host works. Your own copy is covered by the same [licence](#licence) as this one: free for personal and other noncommercial use. No database and no functions. The one optional environment variable, `MDE_GOOGLE_CLIENT_ID`, turns on sync across devices for everyone who uses your copy ([docs/sync.md](docs/sync.md)).
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fharsh040506%2Fprofessional-markdown-editor)
 
@@ -266,11 +269,17 @@ If the editor saves you time, a star helps other people find it.
 
 [![Star History Chart](https://api.star-history.com/svg?repos=harsh040506/professional-markdown-editor&type=Date)](https://star-history.com/#harsh040506/professional-markdown-editor&Date)
 
-## License
+## Licence
 
-[MIT](LICENSE) © 2026 Harsh Chhajer.
+Professional Markdown Editor is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE).
 
-The app bundles open-source packages under their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): fonts under the SIL Open Font License (DM Sans, Newsreader, JetBrains Mono), icons from [Hugeicons](https://hugeicons.com) (free set, MIT), and `mathml2omml` (LGPL-3.0, loaded only when exporting to Word and replaceable).
+- **You can** use it, study the code, change it for yourself, host your own copy and share it with others, for any noncommercial purpose: personal use, hobby projects, study and research. Schools, charities and public bodies can use it too.
+- **You can't** sell it, offer it as a paid product or service, or use it in or for a business, without written permission first.
+- **For anything else,** including commercial use, open an issue or get in touch through [@harsh040506](https://github.com/harsh040506) on GitHub before you start.
+
+Versions 2.0.0 and earlier were published under the MIT licence, and copies of those keep it.
+
+The app bundles open-source packages under their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): fonts under the SIL Open Font License (DM Sans, Newsreader, JetBrains Mono), icons from [Hugeicons](https://hugeicons.com) (free set, MIT), and `mathml2omml` (LGPL-3.0, loaded only when exporting to Word and replaceable). Both licences are also linked from the app's More menu.
 
 ## Author
 

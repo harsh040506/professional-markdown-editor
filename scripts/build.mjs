@@ -108,7 +108,7 @@ function buildIndex(metafile) {
   let html = fs.readFileSync(path.join(root, "public", "index.html"), "utf8");
   html = html.replaceAll("%APP_JS%", rel(js[0])).replaceAll("%APP_CSS%", css ? rel(css[0]) : "");
   const abs = (p) => (SITE_URL ? SITE_URL + "/" + p : p);
-  html = html.replaceAll("%OG_IMAGE%", abs("og-image.png")).replaceAll("%SITE_URL%", SITE_URL ? SITE_URL + "/" : "");
+  html = html.replaceAll("%OG_IMAGE%", abs("og-image.jpg")).replaceAll("%SITE_URL%", SITE_URL ? SITE_URL + "/" : "");
   if (!SITE_URL) html = html.replace(/^.*property="og:url".*\n/m, "").replace(/^.*rel="canonical".*\n/m, "");
   fs.writeFileSync(path.join(dist, "index.html"), html);
 }

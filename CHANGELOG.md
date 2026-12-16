@@ -2,6 +2,28 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 3.0.0 (2026-12-16)
+
+Version 3 changes the licence and brings the project's pages and code comments up to date. Documents, settings, sync and the Claude connection work as they did in 2.0; nothing needs migrating.
+
+### Licence
+
+- **Professional Markdown Editor is now under the PolyForm Noncommercial License 1.0.0.** Anyone can use it, change it, host their own copy and share it for personal and other noncommercial purposes. Selling it, offering it as a service or using it in or for a business needs written permission first. Copies of 2.0.0 and earlier were published under the MIT licence and keep it.
+- The README, `package.json` (`PolyForm-Noncommercial-1.0.0`), the Claude Desktop extension's manifest and `THIRD_PARTY_NOTICES.md` name the new licence.
+- The More menu has a **Licence** item beside **Third-party licences** (formerly "Open-source licenses").
+- CONTRIBUTING.md explains the terms contributions are accepted under.
+
+### Pictures and documentation
+
+- A new README cover, feature pictures of the app as it is today, and a new link preview for the website (`public/og-image.jpg`) and for the repository (`docs/images/social-preview.jpg`).
+- The README has a plain section on the licence, and CONTRIBUTING.md lists where each picture comes from and how to replace it.
+- Every exported function, class and constant has a short comment saying what it is for.
+
+### Removed
+
+- Eight older screenshots, the old banner and the old social preview, which the README no longer uses, along with the script that took the screenshots and its sample document.
+- The script that drew the old banner and cards is now `npm run demo`, which only records the README's demo clip.
+
 ## 2.0.0 (2026-12-11)
 
 ### Added
