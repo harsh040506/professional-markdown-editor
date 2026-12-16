@@ -1211,7 +1211,8 @@ function buildToolbar() {
       { type: "sep" },
       { type: "header", label: "Version " + APP_VERSION },
       { label: "Source code on GitHub", icon: "OpenLink", run: () => window.open(REPO_URL, "_blank", "noopener,noreferrer") },
-      { label: "Open-source licenses", icon: "File", run: () => window.open("THIRD_PARTY_NOTICES.txt", "_blank", "noopener,noreferrer") }
+      { label: "Licence", icon: "File", run: () => window.open("LICENSE.txt", "_blank", "noopener,noreferrer") },
+      { label: "Third-party licences", icon: "File", run: () => window.open("THIRD_PARTY_NOTICES.txt", "_blank", "noopener,noreferrer") }
     ], { align: "end", width: 250 });
   });
 

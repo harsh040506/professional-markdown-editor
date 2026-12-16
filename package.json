@@ -1,8 +1,8 @@
 {
   "name": "professional-markdown-editor",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "A WYSIWYG Markdown editor that runs in your browser: math, diagrams, notebooks, and PDF / Word / HTML export, with optional sync through your own Google Drive and a Claude connection. No server, no account, no tracking.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Harsh Chhajer (https://github.com/harsh040506)",
   "homepage": "https://professional-markdown-editor.vercel.app",
   "repository": {
