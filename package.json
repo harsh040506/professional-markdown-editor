@@ -74,6 +74,6 @@
     "gifenc": "^1.0.3",
     "jszip": "^3.10.2",
     "pngjs": "^7.0.0",
-    "puppeteer-core": "^25.19.0"
+    "puppeteer-core": "^26.3.0"
   }
 }
